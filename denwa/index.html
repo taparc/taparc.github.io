@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#3b2f55">
+<link rel="icon" href="data:,">
+<title>失礼いたします、が終わらない</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{height:100%;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+body{min-height:100%;background:var(--out)}
+#game{position:relative;width:100%;height:100vh;height:100dvh;overflow:hidden;background:var(--out);color:var(--ink);font-family:var(--sans);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;--ink:#1e1512;--paper:#fffdf4;--red:#c8321f;--amber:#ffb81c;--u:1px;--sans:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","Yu Gothic","Meiryo",sans-serif;--mincho:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif;--top:calc(env(safe-area-inset-top,0px) + 0px);--bot:calc(env(safe-area-inset-bottom,0px) + 0px)}
+#stage{position:absolute;top:0;overflow:hidden;touch-action:none}
+#cv{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#game button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#game button:focus-visible{outline:calc(var(--u)*3) solid #2f6fc0;outline-offset:calc(var(--u)*2)}
+#nojs{position:absolute;left:0;right:0;top:40%;padding:24px;text-align:center;font-size:16px;line-height:1.8;font-weight:700;color:#fff;background:#1e1512}
+#stage[data-away]:after{content:"一時停止中　タップで再開";position:absolute;left:0;right:0;top:0;bottom:0;display:grid;place-items:center;background:rgba(20,16,28,.66);color:#fff;font-size:calc(var(--u)*20);font-weight:800;pointer-events:none}
+/* 上の計器 */
+#hud{position:absolute;left:0;right:0;top:calc(var(--top) + calc(var(--u)*8));display:flex;justify-content:space-between;align-items:flex-start;padding:0 calc(var(--u)*9);pointer-events:none}
+#hud button{pointer-events:auto;width:calc(var(--u)*44);height:calc(var(--u)*44);border-radius:50%;background:var(--paper);border:calc(var(--u)*3) solid var(--ink);display:grid;place-items:center;box-shadow:0 calc(var(--u)*3) 0 var(--ink);flex:none}
+#hud svg{width:calc(var(--u)*23);height:calc(var(--u)*23);display:block}
+#snd .off{display:none}#snd.mute .on{display:none}#snd.mute .off{display:block}
+/* 判定 */
+#verdict{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;text-align:center;pointer-events:none;visibility:hidden}
+#verdict.on{visibility:visible}
+#verdict b{position:relative;display:inline-block;font-family:var(--mincho);font-size:calc(var(--u)*66);line-height:1.1;font-weight:900;color:var(--red);-webkit-text-stroke:calc(var(--u)*1.6) currentColor;transform:rotate(-4deg);z-index:0;white-space:nowrap}
+#verdict b:before{content:attr(data-t);position:absolute;left:0;top:0;z-index:-1;color:#fff;-webkit-text-stroke:calc(var(--u)*14) #fff;filter:drop-shadow(0 calc(var(--u)*3) 0 rgba(30,21,18,.55))}
+#verdict.on b{animation:slam .24s cubic-bezier(.3,0,.2,1) both}
+@keyframes slam{0%{transform:rotate(-16deg) scale(2.6);opacity:0}70%{transform:rotate(-4deg) scale(.93);opacity:1}100%{transform:rotate(-4deg)}}
+@keyframes rise{0%{transform:translateY(calc(var(--u)*10));opacity:0}100%{transform:none;opacity:1}}
+/* 結果 */
+#paper{position:absolute;left:0;top:0;right:0;bottom:0;display:none;flex-direction:column;align-items:center;gap:calc(var(--u)*13);padding:calc(var(--top) + calc(var(--u)*14)) 0 calc(var(--bot) + calc(var(--u)*14));overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain}
+[data-mode=result] #paper{display:flex;animation:dim .2s both}
+@keyframes dim{0%{background-color:transparent}}
+.acts{width:calc(var(--u)*334);flex:none;margin-bottom:auto}
+.acts button{border:calc(var(--u)*3) solid var(--ink)!important;background:var(--paper)!important;border-radius:calc(var(--u)*12);font-weight:800!important;box-shadow:0 calc(var(--u)*4) 0 var(--ink);height:calc(var(--u)*46);font-size:calc(var(--u)*14.5)!important;flex:1;white-space:nowrap}
+.acts .main{width:100%;height:calc(var(--u)*60);font-size:calc(var(--u)*21)!important;font-weight:900!important;border-radius:calc(var(--u)*15)}
+.acts .row{display:flex;gap:calc(var(--u)*9);margin-top:calc(var(--u)*12)}
+.acts .done{background:#c9efd6!important}
+.acts button:active{transform:translateY(calc(var(--u)*3));box-shadow:0 calc(var(--u)*1) 0 var(--ink)}
+#fallback{width:calc(var(--u)*334);height:calc(var(--u)*110);font-size:16px;padding:calc(var(--u)*8);border:calc(var(--u)*3) solid var(--ink);-webkit-user-select:text;user-select:text;flex:none}
+/* 記録の一覧 */
+#book{position:absolute;left:0;top:0;right:0;bottom:0}
+.scroll{position:absolute;left:0;top:0;right:0;bottom:0;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;padding:calc(var(--top) + calc(var(--u)*14)) calc(var(--u)*16) calc(var(--bot) + calc(var(--u)*26))}
+#side{display:none;position:absolute;left:18px;bottom:18px;color:#fff;opacity:.75;font-size:13px;font-weight:700}
+@media (orientation:landscape) and (max-height:520px){#side{display:block}}
+#game{--out:#2a2140;--key:#3b2f55}
+body{--out:#2a2140}
+/* タイトル。伝言メモ */
+#title{display:none}[data-mode=title] #title{display:block}
+h1{position:absolute;left:calc(var(--u)*22);right:calc(var(--u)*22);top:calc(var(--py)*calc(var(--u)*1) - calc(var(--u)*2));height:calc(var(--ph)*calc(var(--u)*1) + calc(var(--u)*2));display:flex;flex-direction:column;justify-content:center;background:linear-gradient(#ffe36b 0 calc(var(--u)*30),#fff2a8 calc(var(--u)*30));border:calc(var(--u)*3.5) solid var(--ink);border-radius:calc(var(--u)*3);box-shadow:0 calc(var(--u)*8) 0 rgba(15,8,28,.4);font-family:var(--mincho);font-weight:900;pointer-events:none;text-align:center;transform:rotate(-1.6deg);padding-top:calc(var(--u)*26)}
+h1:before{content:"";position:absolute;left:50%;top:calc(var(--u)*-14);width:calc(var(--u)*92);height:calc(var(--u)*24);margin-left:calc(var(--u)*-46);background:rgba(255,253,244,.75);border:calc(var(--u)*2) solid rgba(30,21,18,.35);transform:rotate(2deg)}
+h1 small{position:absolute;left:calc(var(--u)*14);top:calc(var(--u)*7);font-size:calc(var(--u)*12.5);font-weight:700;color:#6b5a2b;letter-spacing:.3em}
+h1 span{display:block;font-size:calc(var(--u)*41.5);line-height:1.28;padding-left:calc(var(--u)*16);white-space:nowrap;-webkit-text-stroke:calc(var(--u)*.8) currentColor;letter-spacing:-.03em}
+h1 span+span{color:var(--red);font-size:calc(var(--u)*49);padding-left:0;line-height:1.24}
+[data-low] h1{padding-top:calc(var(--u)*22)}[data-low] h1 span{font-size:calc(var(--u)*35);line-height:1.16}[data-low] h1 span+span{font-size:calc(var(--u)*40);line-height:1.16}
+#menu{position:absolute;left:calc(var(--u)*30);right:calc(var(--u)*30);bottom:calc(var(--bot) + calc(var(--u)*14));display:grid;gap:calc(var(--u)*10);text-align:center}
+#menu p{color:#fffdf4;font-size:calc(var(--u)*14.6);white-space:nowrap;line-height:1.55;font-weight:800;text-shadow:0 0 calc(var(--u)*4) #1a1226,0 calc(var(--u)*1) calc(var(--u)*4) #1a1226,0 0 calc(var(--u)*9) #1a1226}
+#game .go{height:calc(var(--u)*62);border:calc(var(--u)*3) solid var(--ink);border-radius:calc(var(--u)*9);background:var(--red);color:#fffdf4;font-size:calc(var(--u)*24);font-weight:900;letter-spacing:.14em;box-shadow:0 calc(var(--u)*5) 0 var(--ink)}
+#game .sub{height:calc(var(--u)*44);border:calc(var(--u)*3) solid var(--ink);border-radius:calc(var(--u)*9);background:var(--paper);font-size:calc(var(--u)*15);font-weight:800;box-shadow:0 calc(var(--u)*4) 0 var(--ink)}
+#game .go:active,#game .sub:active{transform:translateY(calc(var(--u)*3));box-shadow:0 calc(var(--u)*1) 0 var(--ink)}
+/* 計器 */
+#board{width:calc(var(--u)*264);height:calc(var(--u)*50);display:flex;align-items:center;gap:calc(var(--u)*10);background:var(--paper);border:calc(var(--u)*3) solid var(--ink);border-radius:calc(var(--u)*9);padding:0 calc(var(--u)*11);box-shadow:0 calc(var(--u)*3) 0 rgba(10,5,20,.5);white-space:nowrap}
+#board b{width:calc(var(--u)*76);font-size:calc(var(--u)*25);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.03em;text-align:center;flex:none}#board b.l{font-size:calc(var(--u)*17);letter-spacing:-.05em}
+#board div{flex:1;min-width:0;border-left:calc(var(--u)*2) solid #ddd2bd;padding-left:calc(var(--u)*10)}
+#board span{display:block;font-size:calc(var(--u)*12.5);font-weight:900;color:var(--red);letter-spacing:-.02em}
+#board ol{list-style:none;display:flex;gap:calc(var(--u)*4.5);margin-top:calc(var(--u)*4);align-items:center;height:calc(var(--u)*9)}#board li{width:calc(var(--u)*7);height:calc(var(--u)*7);border-radius:50%;background:#ddd2bd}#board li.in{background:#8a78b8}#board li.me{width:calc(var(--u)*10);height:calc(var(--u)*10);background:var(--red);border:calc(var(--u)*1.6) solid var(--ink)}
+#board em{font-style:normal;font-size:calc(var(--u)*23);font-weight:900;font-variant-numeric:tabular-nums}#board em small{font-size:calc(var(--u)*11);margin-left:calc(var(--u)*1)}
+[data-mode=title] #board,[data-mode=title] #quit,[data-mode=result] #hud>*{visibility:hidden}
+/* 語り */
+#cap{position:absolute;left:0;right:0;bottom:calc(var(--bot) + calc(var(--u)*102));text-align:center;pointer-events:none;visibility:hidden}
+#cap.on{visibility:visible}
+#cap b{display:inline-block;background:rgba(30,21,18,.92);color:#fffdf4;font-family:var(--mincho);font-size:calc(var(--u)*19.5);font-weight:900;padding:calc(var(--u)*9) calc(var(--u)*19) calc(var(--u)*11);border-radius:calc(var(--u)*4);white-space:nowrap;animation:rise .25s both}
+#cap.big{bottom:calc(var(--bot) + calc(var(--u)*66))}[data-low] #cap{bottom:calc(var(--bot) + calc(var(--u)*85))}[data-low] #cap.big{bottom:calc(var(--bot) + calc(var(--u)*50))}
+#cap.big b{font-size:calc(var(--u)*23.5);background:var(--red);border:calc(var(--u)*3.5) solid var(--ink);padding:calc(var(--u)*14) calc(var(--u)*16) calc(var(--u)*16);animation:stampin .3s cubic-bezier(.3,0,.2,1) both}
+@keyframes stampin{0%{transform:scale(2.2);opacity:0}70%{transform:scale(.95);opacity:1}100%{transform:rotate(-2deg)}}
+/* 切るところ */
+#zone{display:none;position:absolute;left:calc(var(--u)*26);right:calc(var(--u)*26);bottom:calc(var(--bot) + calc(var(--u)*16));height:calc(var(--u)*74);border:calc(var(--u)*3.5) solid var(--ink);border-radius:calc(var(--u)*16);background:var(--paper);box-shadow:0 calc(var(--u)*6) 0 var(--ink);text-align:center;pointer-events:none;color:var(--red)}
+[data-mode=play] #zone{display:block}[data-st=party] #zone{display:none!important}
+#zone b{display:block;font-size:calc(var(--u)*26);font-weight:900;line-height:1.25;margin-top:calc(var(--u)*8);letter-spacing:.06em}
+#zone small{display:block;font-size:calc(var(--u)*12.5);font-weight:800;color:#6b5a4b}
+[data-st=intro] #zone,[data-st=close] #zone{color:#a3957d;background:#e9dfcb}
+[data-st=down] #zone,[data-st=rude] #zone{transform:translateY(calc(var(--u)*5));box-shadow:0 calc(var(--u)*1) 0 var(--ink);background:#f3b9a8;color:#7a2a1c}
+[data-low] #zone{height:calc(var(--u)*66);bottom:calc(var(--bot) + calc(var(--u)*11))}[data-low] #zone b{margin-top:calc(var(--u)*4);font-size:calc(var(--u)*25)}
+#tip{position:absolute;left:0;right:0;bottom:calc(var(--bot) + calc(var(--u)*104));text-align:center;pointer-events:none;visibility:hidden}
+[data-low] #tip{bottom:calc(var(--bot) + calc(var(--u)*88))}
+#tip.on{visibility:visible}
+#tip b{display:inline-block;background:var(--paper);border:calc(var(--u)*3) solid var(--ink);border-radius:calc(var(--u)*30);padding:calc(var(--u)*7) calc(var(--u)*19);font-size:calc(var(--u)*18);font-weight:900;color:#17794a;box-shadow:0 calc(var(--u)*4) 0 var(--ink);animation:pop .16s cubic-bezier(.2,1.9,.4,1)}
+#tip.now b{background:var(--red);color:#fff;font-size:calc(var(--u)*22)}
+@keyframes pop{0%{transform:scale(.4)}100%{transform:none}}
+#verdict{top:calc(var(--py)*calc(var(--u)*1) + var(--ph)*calc(var(--u)*.5) - calc(var(--u)*62))}
+#verdict b{font-size:calc(var(--u)*55)}
+#verdict span{display:flex;align-items:baseline;gap:calc(var(--u)*5);background:var(--paper);color:var(--ink);border:calc(var(--u)*2.5) solid var(--ink);font-size:calc(var(--u)*14);font-weight:800;border-radius:calc(var(--u)*8);padding:calc(var(--u)*3) calc(var(--u)*13) calc(var(--u)*4);margin-top:calc(var(--u)*7);animation:rise .26s .1s both;font-variant-numeric:tabular-nums;white-space:nowrap}
+#verdict strong{font-size:calc(var(--u)*26);font-weight:900;color:var(--red);line-height:1.1}
+#verdict em{font-style:normal;background:var(--amber);color:var(--ink);border-radius:calc(var(--u)*4);padding:calc(var(--u)*1) calc(var(--u)*7);margin-left:calc(var(--u)*5);font-size:calc(var(--u)*12.5)}
+#verdict b:before{-webkit-text-stroke:calc(var(--u)*13) #fff}
+#verdict.perfect b{color:#c98a00}#verdict.good b{color:#17794a}#verdict.close b{color:#2f6fc0}#verdict.awk b{color:#7a5a8a}#verdict.yama b{color:#5a5f86}
+#verdict.rude{top:calc(var(--oy)*calc(var(--u)*1) + calc(var(--u)*22))}#verdict.rude b{font-size:calc(var(--u)*84)}#verdict.rude span{background:var(--ink);color:#fff;font-size:calc(var(--u)*15);margin-top:calc(var(--u)*2)}
+[data-low] #verdict{top:calc(var(--py)*calc(var(--u)*1) + var(--ph)*calc(var(--u)*.5) - calc(var(--u)*52))}[data-low] #verdict b{font-size:calc(var(--u)*46)}[data-low] #verdict.rude{top:calc(var(--oy)*calc(var(--u)*1) + calc(var(--u)*8))}[data-low] #verdict.rude b{font-size:calc(var(--u)*66)}
+/* 結果。伝言メモ */
+#paper{background:rgba(24,16,38,.72)}
+.why{width:calc(var(--u)*342);flex:none;margin-top:auto;text-align:center;color:#fff}
+.why b{display:block;font-family:var(--mincho);font-size:calc(var(--u)*25.5);font-weight:900;line-height:1.35;white-space:nowrap}
+.why span{display:block;font-size:calc(var(--u)*14);font-weight:800;line-height:1.45;margin-top:calc(var(--u)*2);color:#ffe08a}
+.mine{position:relative;flex:none;width:calc(var(--u)*334);background:#fffbe3;border:calc(var(--u)*3) solid var(--ink);border-radius:calc(var(--u)*4);padding:0 calc(var(--u)*14) calc(var(--u)*11);box-shadow:0 calc(var(--u)*7) 0 rgba(10,5,20,.5);animation:memo .4s cubic-bezier(.2,1.25,.4,1) both;overflow:hidden}
+@keyframes memo{0%{transform:translateY(calc(var(--u)*40)) rotate(4deg);opacity:0}100%{transform:none;opacity:1}}
+.mine header{display:flex;align-items:center;gap:calc(var(--u)*10);height:calc(var(--u)*32);margin:0 calc(var(--u)*-14);padding:0 calc(var(--u)*14);background:#ffe36b;border-bottom:calc(var(--u)*2.4) solid var(--ink)}
+.mine header small{font-family:var(--mincho);font-size:calc(var(--u)*14);font-weight:900;letter-spacing:.2em}
+.mine header u{text-decoration:none;font-size:calc(var(--u)*14);font-weight:900;font-variant-numeric:tabular-nums}
+.mine .new{font-style:normal;background:var(--red);color:#fff;font-size:calc(var(--u)*11.5);font-weight:900;padding:calc(var(--u)*2) calc(var(--u)*8);border-radius:calc(var(--u)*4);margin-left:auto}
+.pic{position:relative;margin-top:calc(var(--u)*10);border:calc(var(--u)*2.6) solid var(--ink);border-radius:calc(var(--u)*3);overflow:hidden;height:calc(var(--u)*192)}
+.pic canvas{display:block;width:100%;height:100%}
+.pic p{position:absolute;left:0;right:0;bottom:0;background:var(--ink);color:#fff;padding:calc(var(--u)*3) calc(var(--u)*11) calc(var(--u)*5);font-size:calc(var(--u)*19);font-weight:900;line-height:1.3;display:flex;justify-content:space-between;align-items:center}
+.pic p small{font-size:calc(var(--u)*11);font-weight:700;color:#ffe08a}
+.mine h2{font-family:var(--mincho);font-size:calc(var(--u)*32);font-weight:900;line-height:1.3;margin-top:calc(var(--u)*7);white-space:nowrap;text-align:center;color:var(--red)}
+.mine h2.l{font-size:calc(var(--u)*24);line-height:1.55;letter-spacing:-.02em}
+.mine h2 small{font-family:var(--sans);font-size:calc(var(--u)*11.5);font-weight:800;color:#7a6753;margin-right:calc(var(--u)*9);vertical-align:middle}
+.mine dl{display:grid;grid-template-columns:1fr 1.12fr 1fr;border-top:calc(var(--u)*1.5) solid #cdbfa6;margin-top:calc(var(--u)*6);padding-top:calc(var(--u)*7);text-align:center}
+.mine dl div+div{border-left:calc(var(--u)*1.5) solid #ddd2bd}
+.mine dt{font-size:calc(var(--u)*11);font-weight:700;color:#7a6753}
+.mine dd{font-size:calc(var(--u)*21);font-weight:900;line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap}.mine dd small{font-size:calc(var(--u)*12)}
+.mine dd.n{font-size:calc(var(--u)*10.8);font-weight:700;color:#7a6753;line-height:1.3}
+.mine dd.r{color:var(--red)}
+.acts .main{background:var(--red)!important;color:#fffdf4!important}
+@media (max-height:600px){.why b{font-size:calc(var(--u)*23)}#paper{gap:calc(var(--u)*9)}}
+[data-low] .pic{height:calc(var(--u)*176)}
+/* 通話記録 */
+#book{background:#3b2f55}
+#book header{display:flex;justify-content:space-between;align-items:center;margin-bottom:calc(var(--u)*12);color:#fffdf4}
+#book h2{font-family:var(--mincho);font-size:calc(var(--u)*27);font-weight:900;letter-spacing:.1em}
+#book header button,#wipe{border:calc(var(--u)*2.5) solid var(--ink)!important;background:var(--paper)!important;color:var(--ink)!important;border-radius:calc(var(--u)*10);font-weight:800!important;font-size:calc(var(--u)*14.5)!important;height:calc(var(--u)*44);padding:0 calc(var(--u)*16);box-shadow:0 calc(var(--u)*3) 0 var(--ink)}
+#book .rec{display:grid;grid-template-columns:1fr 1fr;background:var(--paper);border:calc(var(--u)*2.5) solid var(--ink);border-radius:calc(var(--u)*6);padding:calc(var(--u)*9) calc(var(--u)*4);text-align:center}
+#book dt{font-size:calc(var(--u)*11.5);font-weight:700;color:#7a6753}#book dd{font-size:calc(var(--u)*22);line-height:calc(var(--u)*30);font-weight:900;font-variant-numeric:tabular-nums}#book dd small{font-size:calc(var(--u)*12)}#book dd.n{font-size:calc(var(--u)*11.5);line-height:1.3;color:#7a6753;font-weight:700}
+#book h3{color:#fffdf4;font-size:calc(var(--u)*16);font-weight:900;margin:calc(var(--u)*20) 0 calc(var(--u)*8);display:flex;gap:calc(var(--u)*9);align-items:baseline}#book h3 small{font-size:calc(var(--u)*12.5);color:#d9cdf5}
+#book ul{list-style:none;display:grid;gap:calc(var(--u)*8)}
+#book .er{grid-template-columns:1fr 1fr}
+#book .er li{background:var(--paper);border:calc(var(--u)*2.5) solid var(--ink);border-radius:calc(var(--u)*6);overflow:hidden;text-align:center;padding-bottom:calc(var(--u)*6);min-width:0}
+#book .er canvas,#book .er i{display:block;width:100%;height:calc(var(--u)*110);border-bottom:calc(var(--u)*2.5) solid var(--ink)}
+#book .er i{font-style:normal;font-size:calc(var(--u)*38);font-weight:900;line-height:calc(var(--u)*108);color:#fffdf4;background:#2a2140}
+#book .er b{display:block;font-size:calc(var(--u)*13);font-weight:900;margin-top:calc(var(--u)*5)}
+#book .er .no{background:#cfc6e3}
+#book .it{background:var(--paper);border:calc(var(--u)*2.5) solid var(--ink);border-radius:calc(var(--u)*6);padding:calc(var(--u)*9) calc(var(--u)*12) calc(var(--u)*11);margin-bottom:calc(var(--u)*8)}
+#book h4{font-size:calc(var(--u)*14.5);font-weight:900;display:flex;justify-content:space-between;align-items:baseline;border-bottom:calc(var(--u)*1.5) solid #ddd2bd;padding-bottom:calc(var(--u)*5);margin-bottom:calc(var(--u)*6)}#book h4 small{font-size:calc(var(--u)*11);font-weight:700;color:#7a6753}
+#book .it ul{gap:calc(var(--u)*5)}
+#book .it li b{display:block;font-size:calc(var(--u)*13);font-weight:900;color:var(--red)}#book .it li span{display:block;font-size:calc(var(--u)*12.5);font-weight:700;line-height:1.4}
+#book .it .no b,#book .it .no span{color:#b3a78f}#book .it .no{display:flex;gap:calc(var(--u)*9)}
+#book .tt{gap:calc(var(--u)*6)}
+#book .tt li{display:flex;justify-content:space-between;align-items:center;background:var(--paper);border-radius:calc(var(--u)*6);padding:calc(var(--u)*9) calc(var(--u)*12);gap:calc(var(--u)*8)}
+#book .tt b{font-family:var(--mincho);font-size:calc(var(--u)*16);font-weight:900;white-space:nowrap}#book .tt span{font-size:calc(var(--u)*11);font-weight:700;color:#6b5a4b;text-align:right}#book .tt .no{background:rgba(255,253,244,.2)}#book .tt .no b,#book .tt .no span{color:#e6dcfa}
+#wipe{display:block;margin:calc(var(--u)*24) auto 0;font-size:calc(var(--u)*12.5)!important;box-shadow:none}#wipe.sure{background:var(--red)!important;color:#fff!important}
+@media (prefers-reduced-motion:reduce){.mine{animation:none;transform:none}}
+</style>
+</head>
+<body>
+<main id="game">
+  <div id="stage" data-mode="title">
+    <canvas id="cv" role="img" aria-label="電話を切る画面"></canvas>
+    <div id="title">
+      <h1><small>伝言メモ</small><span>失礼いたします、</span><span>が終わらない</span></h1>
+      <div id="menu">
+        <button class="go" id="start">受話器を取る</button>
+        <p>相手が切った瞬間にタップ。先に切ると、無礼</p>
+        <button class="sub" id="rec">通話記録を見る</button>
+      </div>
+    </div>
+    <div id="cap" role="status"></div>
+    <div id="tip"></div>
+    <div id="zone"><b>受話器を置く</b><small>タップで切る</small></div>
+    <div id="verdict" role="status"></div>
+    <div id="hud">
+      <button id="quit" aria-label="タイトルへ戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#1e1512" stroke-width="3.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+      <div id="board"></div>
+      <button id="snd" aria-label="音を消す"><svg viewBox="0 0 24 24" fill="none" stroke="#1e1512" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.2h3.6L12 5v14l-4.9-4.2H3.5z" fill="#1e1512"/><path class="on" d="M15.5 9c1.700 1.700 1.700 4.300 0 6M18.300 6.300c3.200 3.200 3.200 8.200 0 11.400"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+    </div>
+    <div id="paper"></div>
+    <div id="book" hidden></div>
+  </div>
+  <p id="side">縦向きがおすすめです</p>
+  <noscript><p id="nojs">この試作はJavaScriptで動きます。<br>SafariやChromeなどのブラウザで開いてください。</p></noscript>
+</main>
+<script>
+(() => {
+'use strict';
+/* ============================================================
+   『失礼いたします、が終わらない』
+   外部の画像・フォント・ライブラリ・通信はいっさい使っていません
+   ============================================================ */
+const SAVE_KEY = 'manner-denwa/v1';
+const blankSave = () => ({ fast: 0, wait: 0, waitMin: 0, reach: 0, calls: 0, times: {}, items: {}, titles: {}, plays: 0, sound: true });
+
+/* ============================================================
+   道具（数学・乱数・保存・描画の部品）
+   ============================================================ */
+const W = 390;                                    // 画面の横幅は常に390単位。縦は端末に合わせて変わる
+const TAU = Math.PI * 2, DEG = Math.PI / 180;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const inv = (a, b, v) => clamp((v - a) / (b - a), 0, 1);
+const smooth = (a, b, v) => { const t = inv(a, b, v); return t * t * (3 - 2 * t); };
+const easeOut = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+const easeIn = t => Math.pow(clamp(t, 0, 1), 3);
+const easeIO = t => { t = clamp(t, 0, 1); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const easeBack = t => { t = clamp(t, 0, 1); const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };   // 毎フレーム同じ値になる乱数
+const $ = s => document.querySelector(s);
+const CALM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);   // 揺れや光を控えめに
+
+/* 記録の保存。保存できない環境（プライベート閲覧など）でも遊べる */
+let save = blankSave();
+try { const raw = localStorage.getItem(SAVE_KEY); if (raw) save = Object.assign(blankSave(), JSON.parse(raw)); } catch (e) {}
+function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+
+/* 線と塗り */
+const INK = '#1e1512';
+const view = { k: 2, H: 844, w: 390, h: 844, dpr: 2 };
+const SANS = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","Yu Gothic","Meiryo",sans-serif';
+const SERIF = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif';
+function ink(c, w = 2.8, col = INK) { c.strokeStyle = col; c.lineWidth = w; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(); }
+function fillInk(c, col, w) { c.fillStyle = col; c.fill(); ink(c, w); }
+function fill(c, col) { c.fillStyle = col; c.fill(); }
+function poly(c, pts, close = true) { c.beginPath(); for (let i = 0; i < pts.length; i += 2) i ? c.lineTo(pts[i], pts[i + 1]) : c.moveTo(pts[i], pts[i + 1]); if (close) c.closePath(); }
+function line(c, pts, w = 2.8, col = INK) { poly(c, pts, false); ink(c, w, col); }
+function rr(c, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2)); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+function oval(c, x, y, rx, ry = rx, rot = 0) { c.beginPath(); c.ellipse(x, y, Math.abs(rx), Math.abs(ry), rot, 0, TAU); }
+function rect(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
+/* 太さの変わる腕や指。[x, y, 太さ] を並べる */
+function taper(c, pts, col, o = 2.8) {
+  for (const [grow, color] of o ? [[o, INK], [0, col]] : [[0, col]]) {
+    c.fillStyle = color;
+    for (let i = 0; i < pts.length; i++) {
+      const [x, y, w] = pts[i], r = w / 2 + grow; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+      if (i) { const [px, py, pw] = pts[i - 1], q = pw / 2 + grow, d = Math.hypot(x - px, y - py) || 1, nx = -(y - py) / d, ny = (x - px) / d; c.beginPath(); c.moveTo(px + nx * q, py + ny * q); c.lineTo(x + nx * r, y + ny * r); c.lineTo(x - nx * r, y - ny * r); c.lineTo(px - nx * q, py - ny * q); c.fill(); }
+    }
+  }
+}
+function text(c, s, x, y, size, col, o = {}) {
+  c.save(); c.translate(x, y); if (o.rot) c.rotate(o.rot); if (o.sx || o.sy) c.scale(o.sx || 1, o.sy || 1);
+  c.font = `${o.weight || 900} ${size}px ${o.serif ? SERIF : SANS}`; c.textAlign = o.align || 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const lines = String(s).split('\n'), lh = size * (o.lh || 1.3), y0 = -(lines.length - 1) * lh / 2;
+  if (o.out) { c.strokeStyle = o.out; c.lineWidth = o.ow || size * .28; lines.forEach((l, i) => c.strokeText(l, 0, y0 + i * lh, o.max)); }
+  c.fillStyle = col; lines.forEach((l, i) => c.fillText(l, 0, y0 + i * lh, o.max)); c.restore();
+}
+/* 吹き出し。(x, y) は箱の中心、(tx, ty) はしっぽの先 */
+function bubble(c, s, x, y, tx, ty, o = {}) {
+  const size = o.size || 15, lines = String(s).split('\n'); c.save(); c.font = `800 ${size}px ${SANS}`;
+  const w = Math.max(...lines.map(l => c.measureText(l).width)) + size * 1.7, h = lines.length * size * 1.34 + size * 1.05;
+  x = clamp(x, w / 2 + 8, W - w / 2 - 8);
+  const a = Math.atan2(ty - y, tx - x), bx = x + Math.cos(a) * w * .3, by = y + Math.sin(a) * h * .3, nx = -Math.sin(a) * size * .55, ny = Math.cos(a) * size * .55;
+  const p = o.pop === undefined ? 1 : easeBack(o.pop); c.translate(tx, ty); c.scale(p, p); c.translate(-tx, -ty);
+  poly(c, [bx + nx, by + ny, tx, ty, bx - nx, by - ny]); ink(c, 5.6); rr(c, x - w / 2, y - h / 2, w, h, size * .95); fillInk(c, o.bg || '#fffdf4', 2.8); poly(c, [bx + nx, by + ny, tx, ty, bx - nx, by - ny]); fill(c, o.bg || '#fffdf4');
+  text(c, s, x, y + size * .04, size, o.col || INK, { weight: 800, lh: 1.34 }); c.restore();
+}
+
+/* 音の土台（すべてその場で合成。音源ファイルなし） */
+const Au = {
+  ac: null, out: null, nbuf: null,
+  init() {
+    if (Au.ac) { if (Au.ac.state !== 'running') { try { const p = Au.ac.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try {
+      const ac = Au.ac = new AC(); Au.out = ac.createGain(); Au.out.gain.value = save.sound ? .85 : 0;
+      const comp = ac.createDynamicsCompressor(); Au.out.connect(comp); comp.connect(ac.destination);
+      Au.nbuf = ac.createBuffer(1, Math.floor(ac.sampleRate * 1.6), ac.sampleRate); const d = Au.nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      if (ac.state !== 'running') { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); }
+    } catch (e) { Au.ac = null; }
+  },
+  ok: () => Au.ac && save.sound,
+  toggle() { save.sound = !save.sound; persist(); Au.init(); if (Au.out) Au.out.gain.setTargetAtTime(save.sound ? .85 : 0, Au.ac.currentTime, .02); return save.sound; }
+};
+function tone(f, at, dur, g, type, f2) {
+  if (!Au.ok()) return; const ac = Au.ac, o = ac.createOscillator(), a = ac.createGain(), t = ac.currentTime + at;
+  o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(g, t + .006); a.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(a); a.connect(Au.out); o.start(t); o.stop(t + dur + .03);
+}
+function hiss(at, dur, g, type, f, q, f2) {
+  if (!Au.ok()) return; const ac = Au.ac, s = ac.createBufferSource(), b = ac.createBiquadFilter(), a = ac.createGain(), t = ac.currentTime + at;
+  s.buffer = Au.nbuf; s.loop = true; b.type = type || 'lowpass'; b.frequency.setValueAtTime(f, t); b.Q.value = q || .8; if (f2) b.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(g, t + .008); a.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  s.connect(b); b.connect(a); a.connect(Au.out); s.start(t, Math.random()); s.stop(t + dur + .03);
+}
+function buzz(p) { if (save.sound && navigator.vibrate) { try { navigator.vibrate(p); } catch (e) {} } }
+/* ゲームの外側（結果の後など）に何かを足すときの合図。ゲーム自身は何もしない */
+function notify(name, detail) { try { document.dispatchEvent(new CustomEvent('manner-game:' + name, { detail })); } catch (e) {} }
+/* 結果の文章をコピー */
+function copyText(s, btn, box) {
+  const label = btn.textContent, done = ok => { btn.textContent = ok ? 'コピーしました' : '長押しでコピー'; btn.classList.toggle('done', ok); if (!ok) { box.hidden = false; box.value = s; box.focus(); box.setSelectionRange(0, s.length); } setTimeout(() => { if (btn.isConnected && ok) { btn.textContent = label; btn.classList.remove('done'); } }, 1800); };
+  const old = () => { const a = document.createElement('textarea'); a.value = s; a.setAttribute('readonly', ''); a.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px'; document.body.appendChild(a); a.select(); a.setSelectionRange(0, s.length); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); return ok; };
+  if (btn.classList.contains('done')) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(() => done(true), () => done(old())); else done(old());
+}
+
+/* ============================================================
+   人物の顔（すべて線と塗りで描く）
+   ============================================================ */
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => clamp(Math.round(v * k), 0, 255); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
+/* --- 顔（正面）。原点は顔の中心 --- */
+function shine(c, x, y, r, a = 1) { c.save(); c.translate(x, y); c.globalAlpha *= a; c.beginPath(); for (let i = 0; i < 8; i++) { const q = i * Math.PI / 4, R = i % 2 ? r * .22 : r; i ? c.lineTo(Math.cos(q) * R, Math.sin(q) * R) : c.moveTo(R, 0); } c.closePath(); c.fillStyle = '#fff'; c.fill(); c.restore(); }
+function eyes(c, L, e) {
+  const dx = (e.lx || 0) * 4, dy = (e.ly || 0) * 3;
+  for (const s of [-1, 1]) {
+    const x = s * 20;
+    if (e.eye === 'shut') { c.beginPath(); c.arc(x, -5, 8, .25, Math.PI - .25); ink(c, 3); }
+    else if (e.eye === 'happy') { c.beginPath(); c.arc(x, 3, 8, Math.PI + .3, -.3); ink(c, 3); }
+    else if (e.eye === 'tight') { line(c, [x - s * 8, -7, x + s * 5, -1, x - s * 8, 5], 3); }
+    else if (e.eye === 'wide') { oval(c, x, -1, 10.5, 11.5); fillInk(c, '#fff', 2.6); oval(c, x + dx * .8, -1 + dy, 3); fill(c, INK); }
+    else { const sq = e.eye === 'glare' ? .62 : 1; oval(c, x + dx, -1 + dy, 4.9, 6.4 * sq); fill(c, INK); oval(c, x + dx - 1.4, -3.4 + dy, 1.5); fill(c, '#fff'); if (L.lady) { line(c, [x + s * 4 + dx, -6 + dy, x + s * 9 + dx, -9 + dy], 2.2); } if (e.eye === 'glare') line(c, [x - 8 + dx, -6 + dy + (s < 0 ? -1 : 1), x + 8 + dx, -6 + dy + (s < 0 ? 1 : -1)], 2.6); }
+  }
+}
+function brows(c, L, e) {
+  const w = L.thick ? 6.6 : L.brow ? 6 : 3.4, col = L.brow || (L.hc === '#f3efe6' ? '#cfc7b6' : L.hc) || INK, a = e.ba || 0, up = e.by || 0;
+  for (const s of [-1, 1]) {
+    const x = s * 21, y = -19 - up - (s < 0 ? (e.b1 || 0) : 0); c.save(); c.translate(x, y); c.rotate(s * a - (s < 0 ? (e.b1 || 0) * .022 : 0));
+    if (L.brow) { taper(c, L.long ? [[-s * 9, 1, 6], [s * 8, 0, 7], [s * 16, 10, 5], [s * 17, 22, 3]] : [[-9, 0, 6], [9, 0, 6]], col, 1.8); } else line(c, [-10, 1, 0, -1.5, 10, 1], w, col);
+    c.restore();
+  }
+}
+function mouth(c, e) {
+  const y = 30, m = e.mouth || 'flat';
+  if (m === 'flat') { c.beginPath(); c.moveTo(-9, y); c.quadraticCurveTo(0, y + 3, 9, y); ink(c, 3); }
+  else if (m === 'smile') { c.beginPath(); c.moveTo(-13, y - 3); c.quadraticCurveTo(0, y + 10, 13, y - 3); ink(c, 3); }
+  else if (m === 'grin') { c.beginPath(); c.moveTo(-15, y - 4); c.quadraticCurveTo(0, y + 18, 15, y - 4); c.closePath(); fillInk(c, '#8f2a1c', 2.8); }
+  else if (m === 'o') { oval(c, 0, y + 1, 5.5, 7); fillInk(c, '#8f2a1c', 2.6); }
+  else if (m === 'big') { oval(c, 0, y + 3, 12, 13); fillInk(c, '#8f2a1c', 2.8); oval(c, 0, y + 11, 7, 4); fill(c, '#e58a78'); }
+  else if (m === 'wavy') { c.beginPath(); c.moveTo(-13, y); c.bezierCurveTo(-8, y - 6, -5, y + 6, 0, y); c.bezierCurveTo(5, y - 6, 8, y + 6, 13, y); ink(c, 3); }
+  else if (m === 'talk') { const k = Math.abs(Math.sin((e.t || 0) * 13)); oval(c, 0, y + 1, 8, 2 + 5 * k); fillInk(c, '#8f2a1c', 2.6); }
+}
+function glasses(c, e) {
+  for (const s of [-1, 1]) { rr(c, s * 20 - 16, -14, 32, 26, 8); fill(c, `rgba(255,255,255,${.22 + .75 * (e.glint || 0)})`); ink(c, 3.2); }
+  line(c, [-4.5, -3, 4.5, -3], 3.2); line(c, [-36, -4, -47, -7], 3); line(c, [36, -4, 47, -7], 3);
+  if (e.glint > .05) { shine(c, -28, -14, 26 * e.glint); shine(c, 13, -14, 18 * e.glint); }
+}
+function hairBack(c, L) {
+  const h = L.hc;
+  if (L.hair === 'bob') { c.beginPath(); c.moveTo(-58, 40); c.bezierCurveTo(-74, -30, -52, -74, 0, -74); c.bezierCurveTo(52, -74, 74, -30, 58, 40); c.quadraticCurveTo(46, 50, 34, 42); c.lineTo(-34, 42); c.quadraticCurveTo(-46, 50, -58, 40); fillInk(c, h); }
+  if (L.hair === 'pony') { c.beginPath(); c.moveTo(38, -52); c.bezierCurveTo(96, -66, 88, 16, 66, 44); c.bezierCurveTo(64, 10, 58, -10, 38, -22); fillInk(c, h); }
+  if (L.hair === 'bun') { oval(c, 0, -72, 23, 19); fillInk(c, h); }
+  if (L.hair === 'long') { c.beginPath(); c.moveTo(-50, -40); c.bezierCurveTo(-78, 0, -66, 50, -72, 84); c.lineTo(72, 84); c.bezierCurveTo(66, 50, 78, 0, 50, -40); fillInk(c, h); }
+  if (L.hair === 'perm') { for (const [x, y, r] of [[-50, -4, 19], [50, -4, 19], [-46, -30, 21], [46, -30, 21], [-28, -54, 23], [28, -54, 23], [0, -62, 25]]) { oval(c, x, y, r); fillInk(c, h); } }
+}
+function hairFront(c, L, w) {
+  const h = L.hc, cap = (l, d) => { c.beginPath(); c.moveTo(-w - 2, l); c.bezierCurveTo(-w - 6, -72, w + 6, -72, w + 2, l); d(); c.closePath(); fillInk(c, h); };
+  switch (L.hair) {
+    case 'side': cap(-10, () => { c.lineTo(w - 7, -26); c.quadraticCurveTo(10, -26, -16, -44); c.quadraticCurveTo(-26, -28, -w + 7, -24); }); break;
+    case 'part': cap(-8, () => { c.lineTo(w - 7, -28); c.quadraticCurveTo(24, -30, 2, -46); c.quadraticCurveTo(-22, -30, -w + 7, -28); }); break;
+    case 'flat': c.beginPath(); c.moveTo(-w - 2, -12); c.lineTo(-w + 2, -58); c.quadraticCurveTo(0, -72, w - 2, -58); c.lineTo(w + 2, -12); c.lineTo(w - 7, -34); c.quadraticCurveTo(0, -42, -w + 7, -34); c.closePath(); fillInk(c, h); break;
+    case 'bob': c.beginPath(); c.moveTo(-w - 1, 8); c.bezierCurveTo(-w - 8, -74, w + 8, -74, w + 1, 8); c.lineTo(w - 6, -18); c.quadraticCurveTo(18, -20, 12, -36); c.quadraticCurveTo(-14, -18, -w + 6, -18); c.closePath(); fillInk(c, h); break;
+    case 'pony': case 'bun': cap(-6, () => { c.lineTo(w - 6, -22); c.quadraticCurveTo(26, -44, 0, -48); c.quadraticCurveTo(-26, -44, -w + 6, -22); }); break;
+    case 'short': cap(2, () => { c.lineTo(w - 7, -20); c.quadraticCurveTo(26, -18, 16, -34); c.quadraticCurveTo(-8, -16, -w + 7, -20); }); break;
+    case 'curl': for (const [x, y, r] of [[-w + 1, -16, 13], [w - 1, -16, 13], [-w + 10, -36, 16], [w - 10, -36, 16], [-20, -50, 17], [20, -50, 17], [0, -56, 17]]) { oval(c, x, y, r); fillInk(c, h); } rect(c, -30, -52, 60, 14, h); break;
+    case 'spike': c.beginPath(); c.moveTo(-w - 2, -8); for (let i = 0; i <= 8; i++) { const a = Math.PI * (1.04 + .92 * i / 8), R = i % 2 ? 58 : 76; c.lineTo(Math.cos(a) * (R * .92), -8 + Math.sin(a) * R); } c.lineTo(w + 2, -8); c.lineTo(w - 8, -30); c.lineTo(20, -36); c.lineTo(6, -28); c.lineTo(-10, -37); c.lineTo(-24, -28); c.lineTo(-w + 8, -32); c.closePath(); fillInk(c, h); break;
+    case 'slick': cap(-12, () => { c.lineTo(w - 6, -30); c.quadraticCurveTo(0, -58, -w + 6, -30); }); for (const x of [-22, -7, 9, 24]) { c.beginPath(); c.moveTo(x, -47 + Math.abs(x) * .16); c.quadraticCurveTo(x * 1.02, -56, x * .8, -61 + Math.abs(x) * .12); ink(c, 2, '#6f625c'); } break;
+    case 'bar': for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * (w + 2), 4); c.quadraticCurveTo(s * (w + 8), -26, s * (w - 6), -36); c.quadraticCurveTo(s * (w - 12), -18, s * (w - 5), 2); c.closePath(); fillInk(c, h, 2.4); } for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(-w + 8, -36 - i * 1.5); c.quadraticCurveTo(-4, -60 - i * 1.6, w - 9, -34 - i * 2.6); ink(c, 1.8, h); } break;
+    case 'sides': for (const s of [-1, 1]) for (const [x, y, r] of [[w + 1, -2, 11], [w, -18, 12], [w - 5, -32, 10]]) { oval(c, s * x, y, r); fillInk(c, h, 2.4); } break;
+    case 'perm': for (const [x, y, r] of [[-32, -40, 15], [32, -40, 15], [-12, -47, 16], [12, -47, 16]]) { oval(c, x, y, r); fillInk(c, h, 2.4); } break;
+    case 'long': for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * (w - 3), -30); c.quadraticCurveTo(s * (w + 12), 10, s * (w + 4), 52); c.quadraticCurveTo(s * (w - 9), 20, s * (w - 6), -8); c.closePath(); fillInk(c, h, 2.4); } break;
+  }
+}
+function beard(c, L) {
+  if (L.beard) { c.beginPath(); c.moveTo(-15, 22); c.quadraticCurveTo(0, 17, 15, 22); c.quadraticCurveTo(22, 46, 0, 54); c.quadraticCurveTo(-22, 46, -15, 22); fill(c, L.hc); oval(c, 0, 31, 9, 5); fill(c, L.skin); }
+  if (L.stache === 1) { c.beginPath(); c.moveTo(0, 17); c.quadraticCurveTo(12, 14, 17, 25); c.quadraticCurveTo(8, 23, 0, 23); c.quadraticCurveTo(-8, 23, -17, 25); c.quadraticCurveTo(-12, 14, 0, 17); fillInk(c, L.hc, 1.8); }
+  if (L.stache >= 2) for (const s of [-1, 1]) { c.beginPath(); c.moveTo(0, 17); c.bezierCurveTo(s * 14, 10, s * 24, 22, s * 38, 14); c.bezierCurveTo(s * 32, 30, s * 12, 32, 0, 24); c.closePath(); fillInk(c, L.brow || L.hc, 2.2); }
+}
+function beardLong(c, L, sway) { c.beginPath(); c.moveTo(-46, 14); c.bezierCurveTo(-52, 60, -30 + sway, 92, -14 + sway, 128); c.quadraticCurveTo(sway, 142, 14 + sway, 128); c.bezierCurveTo(30 + sway, 92, 52, 60, 46, 14); c.bezierCurveTo(34, 26, 24, 18, 0, 20); c.bezierCurveTo(-24, 18, -34, 26, -46, 14); fillInk(c, L.hc); for (const x of [-18, 0, 18]) { c.beginPath(); c.moveTo(x, 46); c.quadraticCurveTo(x * .8 + sway * .5, 80, x * .4 + sway, 112); ink(c, 1.8, 'rgba(30,21,18,.4)'); } }
+function headFront(c, L, e) {
+  const w = L.wide ? 55 : 49; hairBack(c, L);
+  for (const s of [-1, 1]) { oval(c, s * (w + 1), 3, 8.5, 12); fillInk(c, L.skin, 2.6); c.beginPath(); c.arc(s * (w + 1), 3, 4, s < 0 ? 1.8 : -1.3, s < 0 ? 4.4 : 1.3); ink(c, 1.6); }
+  c.beginPath(); c.moveTo(-w, -8); c.bezierCurveTo(-w, -64, w, -64, w, -8); c.bezierCurveTo(w, 32, w * .62, 57, 0, 58); c.bezierCurveTo(-w * .62, 57, -w, 32, -w, -8); fillInk(c, L.skin);
+  for (const s of [-1, 1]) { oval(c, s * 31, 17, 8.5, 5); fill(c, e.red ? `rgba(226,60,40,${.28 + .4 * e.red})` : 'rgba(236,110,80,.26)'); }
+  if (L.old) for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 34, 8); c.quadraticCurveTo(s * 39, 12, s * 37, 18); ink(c, 1.6, 'rgba(30,21,18,.5)'); line(c, [s * 14, -36, s * 4, -37], 1.6, 'rgba(30,21,18,.4)'); }
+  if (L.stache === 3) beardLong(c, L, Math.sin((e.t || 0) * 1.7) * 4); beard(c, L);
+  hairFront(c, L, w); eyes(c, L, e); brows(c, L, e);
+  c.beginPath(); c.moveTo(-1, 6); c.quadraticCurveTo(7, 13, -2, 15); ink(c, 2.6); mouth(c, e);
+  if (L.glass) glasses(c, e);
+  if (e.sweat) for (const [x, y] of [[w - 8, -30], [-w + 6, -20]]) { c.save(); c.translate(x, y + (((e.t || 0) * 26 + x) % 24)); c.beginPath(); c.moveTo(0, -8); c.quadraticCurveTo(6, 1, 0, 5); c.quadraticCurveTo(-6, 1, 0, -8); fillInk(c, '#bfe6f5', 1.8); c.restore(); }
+}
+
+/* ============================================================
+   効果音
+   ============================================================ */
+const S = {
+  tap() { tone(760, 0, .07, .12, 'triangle', 520); },
+  ring(n = 1) { for (let k = 0; k < n; k++) for (let i = 0; i < 9; i++) tone(i % 2 ? 1000 : 1240, k * .75 + i * .05, .05, .13, 'triangle'); },
+  /* 話し声。高さと速さで、だれの声か変わる */
+  voice(p = 200, n = 6, g = .12) { for (let i = 0; i < n; i++) tone(p * rnd(.86, 1.2), i * .075, .07, g, 'triangle', p * rnd(.75, 1.05)); },
+  /* 切れた音。ここだけが本物 */
+  cut() { hiss(0, .025, .9, 'highpass', 1800); tone(170, 0, .09, .5, 'square', 60); tone(400, .17, .45, .17, 'sine'); },
+  busy(g = .15) { tone(400, 0, .45, g, 'sine'); },
+  hang() { hiss(0, .05, .8, 'bandpass', 1300, 1); tone(230, 0, .1, .5, 'square', 90); hiss(.09, .06, .5, 'bandpass', 900, 1); tone(150, .09, .14, .4, 'sine', 70); tone(1900, .11, .3, .03); },
+  /* まぎらわしい音 */
+  breath() { hiss(0, .7, .2, 'bandpass', 900, 1.4, 2100); },
+  pen() { hiss(0, .018, .6, 'highpass', 2600); hiss(.08, .018, .45, 'highpass', 2200); },
+  door() { tone(320, 0, .06, .3, 'square', 180); hiss(.02, .1, .5, 'bandpass', 800, 1); tone(120, .1, .2, .4, 'sine', 60); },
+  tea() { tone(620, 0, .09, .4, 'sine', 300); hiss(0, .03, .4, 'bandpass', 1500, 1); },
+  chin() { tone(2093, 0, 1, .22); tone(4186, 0, .5, .06); },
+  tv() { for (let i = 0; i < 5; i++) { hiss(i * .11, .09, .3, 'bandpass', 1100 + 120 * i, 1.2); } },
+  noise() { hiss(0, .5, .5, 'bandpass', 2400, .5, 900); hiss(.1, .02, .8, 'highpass', 1500); hiss(.3, .02, .8, 'highpass', 1500); },
+  crackle() { for (let i = 0; i < 3; i++) hiss(i * .16, .02, .7, 'bandpass', 1500, .8); },
+  snore() { tone(90, 0, .7, .4, 'sawtooth', 62); hiss(.1, .6, .3, 'bandpass', 420, 2, 260); },
+  tunnel() { hiss(0, 1, .55, 'lowpass', 260, .7, 900); tone(70, 0, .9, .3, 'sawtooth', 58); },
+  lower() { hiss(0, .14, .35, 'bandpass', 1100, 1, 500); tone(260, .05, .08, .16, 'square', 200); },
+  again() { S.voice(300, 5, .1); },
+  /* 割り込み */
+  butt() { [523, 784].forEach((f, i) => tone(f, i * .06, .2, .2, 'square')); hiss(0, .1, .4, 'bandpass', 1700, 1); },
+  item() { tone(880, 0, .1, .16, 'triangle'); tone(1319, .09, .28, .16, 'triangle'); },
+  /* 判定 */
+  perfect() { [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, .1 + i * .045, .55, .09)); hiss(.1, .3, .12, 'highpass', 5000); },
+  good() { [784, 1175].forEach((f, i) => tone(f, .1 + i * .08, .32, .13, 'triangle')); },
+  close() { tone(440, .1, .22, .16, 'triangle'); },
+  awk() { [392, 370, 349, 330].forEach((f, i) => tone(f, .1 + i * .15, .2, .13, 'triangle')); },
+  rude() { tone(120, 0, .5, .9, 'sine', 40); hiss(0, .2, .5, 'bandpass', 700, .8, 240); [196, 185, 174].forEach((f, i) => tone(f, .22 + i * .15, i === 2 ? .7 : .14, .15, 'sawtooth')); },
+  /* 時間帯が変わる音 */
+  era(i) {
+    if (i === 1) { for (let k = 0; k < 6; k++) tone(4200, k * .09, .05, .05, 'sine'); tone(196, 0, 1, .16, 'sine', 185); }
+    if (i === 2) [659, 523, 587, 392].forEach((f, k) => tone(f, k * .26, .7, .15));
+    if (i === 3) for (let k = 0; k < 5; k++) { hiss(k * .26, .05, .4, 'bandpass', 700, 2); tone(200, k * .26, .06, .2, 'triangle', 120); }
+    if (i === 4) for (let k = 0; k < 6; k++) tone(rnd(2300, 3100), k * .16 + rnd(.05), .09, .09, 'sine', rnd(2600, 3600));
+    if (i === 5) { for (let k = 0; k < 3; k++) setTimeout(() => S.voice([230, 330, 190][k], 5, .09), k * 260); tone(784, 0, .4, .1, 'triangle'); }
+    if (i === 6) for (let k = 0; k < 14; k++) tone(523 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14][k % 7] / 12) * (k > 6 ? 2 : 1), k * .06, .5, .06, 'triangle');
+  },
+  tick() { hiss(0, .012, .3, 'bandpass', 3200, 3); },
+  party() { for (let i = 0; i < 26; i++) hiss(i * .06 + rnd(.04), .035, .34, 'bandpass', rnd(1200, 2300), 1.2); [392, 523, 523, 523, 659, 587, 523, 587, 659].forEach((f, i) => tone(f, [0, .34, .84, 1.01, 1.18, 1.52, 2.02, 2.19, 2.36][i], .4, .12, 'triangle')); },
+  bye() { S.voice(260, 5, .08); },
+  stamp() { tone(150, 0, .4, .7, 'sine', 46); hiss(0, .1, .3, 'lowpass', 420); },
+  unlock() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, .1 + i * .07, .4, .09, 'triangle')); }
+};
+
+/* ============================================================
+   時間帯・電話の相手・追加の用件
+   ============================================================ */
+/* 時間は P で進む。0 が夕方のはじまり、整数をまたぐたびに次の時間帯、7 で定年の日 */
+const ERAS = [
+  { name: '夕方のオフィス', cap: '', at: 17 * 60 + 50 },
+  { name: '窓の外が暗い', cap: '窓の外が、暗くなった', at: 19 * 60 },
+  { name: '終電の案内', cap: '終電の案内が、聞こえる', at: 23 * 60 + 30 },
+  { name: '警備員の見回り', cap: '警備員が、見回りに来た', at: 25 * 60 + 10 },
+  { name: '夜明け', cap: '窓の外が、明るくなった', at: 28 * 60 + 30 },
+  { name: '朝の出勤', cap: '朝の社員が、出勤してきた', at: 31 * 60 + 40 },
+  { name: '流れる月日', cap: 'そして、月日は流れた', at: 33 * 60 + 30 },
+  { name: '定年退職の日', cap: '', at: 0 }
+];
+const YEARS = 38, YMIN = 525600;                  // 定年まで三十八年
+const yearsAt = P => P <= 6 ? 0 : YEARS * (Math.exp(3.2 * Math.min(1, P - 6)) - 1) / (Math.exp(3.2) - 1);
+const minutesAt = P => P >= 6 ? ERAS[6].at + yearsAt(P) * YMIN : lerp(ERAS[Math.floor(P)].at, ERAS[Math.floor(P) + 1].at, P % 1);
+function clockText(P) { if (P >= 6) { const y = yearsAt(P); return y < 1 ? `${Math.max(1, Math.round(y * 12))}か月後` : `${Math.floor(y)}年後`; } const m = Math.floor(minutesAt(P)); return `${Math.floor(m / 60) % 24}:${String(m % 60).padStart(2, '0')}`; }
+function spanText(min) { min = Math.max(0, Math.round(min)); if (min < 60) return `${min}分`; if (min < 1440) return `${Math.floor(min / 60)}時間${min % 60 ? min % 60 + '分' : ''}`; const y = min / YMIN; return y < 1 ? `${Math.max(1, Math.round(min / 1440 / 30))}か月` : `${Math.floor(y + .02)}年`; }
+
+/* segs: 無言が何回あるか  dur: 一回の長さ（秒）  fakes: まぎらわしい音 */
+const CALLS = [
+  { id: 'kimura', nm: '取引先の木村さん', habit: 'ひとつ、言い忘れる', v: 210, segs: [1, 2], dur: [1.7, 3.2], fakes: ['pen'], n: [0, 1], bg: 'office', L: { hair: 'part', hc: '#54443a', skin: '#f5cba0', suit: '#6b7f6f', tie: '#c28a12', glass: 1 },
+    bye: ['では、失礼いたします', 'それでは、これで'], items: [['あ、そういえば', '明日の資料ですが…\nもう頂いてました'], ['あ、もう一点だけ', 'いえ、いまので\n全部でした'], ['そうそう、さっきの件', 'どの件でしたっけ']] },
+  { id: 'okami', nm: '老舗旅館の女将', habit: '何度でも、おじぎをする', v: 320, segs: [2, 3], dur: [1.6, 3], fakes: ['again', 'again', 'breath'], n: [1, 1], bg: 'ryokan', L: { hair: 'bun', hc: '#2b2024', skin: '#ffe3c8', suit: '#7a3f6a', tie: 'haori', lady: 1 },
+    bye: ['ごめんくださいませ', '本当に、失礼いたします', '重ねて、失礼いたします'], items: [['あ、切る前に一つだけ', 'お身体に、\nお気をつけて'], ['あの、最後に', '本当に、ありがとう\nございました'], ['ついでに聞きたいことが', 'ご予約のお名前、\n何でしたっけ']] },
+  { id: 'bucho', nm: 'うちの部長（移動中）', habit: '電波が、とぎれる', v: 150, segs: [2, 2], dur: [1.8, 3.4], fakes: ['tunnel', 'door', 'tunnel'], n: [1, 2], bg: 'train', cell: 1, L: { hair: 'flat', hc: '#1f1a18', skin: '#eebf92', suit: '#3f4652', tie: '#a3271a', thick: 1, wide: 1 },
+    bye: ['じゃ、よろしく', 'うむ、じゃあな'], items: [['あ、そういえば', '俺の机の電気、\n消しといて'], ['そうそう、さっきの件', 'やっぱり、\n全部なしで'], ['あ、もう一点だけ', 'これ、誰に\nかけたんだっけ']] },
+  { id: 'ooya', nm: '話し好きの大家さん', habit: '用件が、終わらない', v: 270, segs: [3, 4], dur: [1.2, 2.4], fakes: ['tv', 'chin'], n: [0, 1], bg: 'chanoma', L: { hair: 'perm', hc: '#a89fb8', skin: '#f3cfa6', suit: '#5a8a6a', tie: 'haori', lady: 1, old: 1 },
+    bye: ['はいはい、それじゃあね', 'ほんとに切るわよ', '今度こそ、またね'], items: [['ついでに聞きたいことが', 'みかん、いる？'], ['あ、そうそう', 'うちの猫がね、\nしゃべったのよ'], ['あ、切る前に一つだけ', 'あなた、\nどちらさま？']] },
+  { id: 'mike', nm: '海外支社のマイク', habit: '回線に、雑音が入る', v: 180, segs: [2, 3], dur: [1.5, 3.4], fakes: ['crackle', 'noise', 'crackle'], n: [1, 2], bg: 'abroad', cell: 1, L: { hair: 'curl', hc: '#c98a3a', skin: '#f7cfa4', suit: '#3f7a9a', tie: '', open: 1 },
+    bye: ['シツレイ、イタシマス', 'デハ、マタ'], items: [['ア、ソウイエバ', 'ソチラ、イマ\nナンジ？'], ['モウ一点ダケ', '「シツレイシマス」ッテ\nナニ？'], ['キル前ニ、一ツダケ', '「ヨロシク」ッテ\n何ヲ？']] },
+  { id: 'kaicho', nm: '先方の会長', habit: '無言が、ひたすら長い', v: 120, segs: [2, 2], dur: [2.8, 5], fakes: ['tea', 'snore', 'breath'], n: [1, 2], bg: 'washitsu', L: { hair: 'sides', hc: '#f3efe6', skin: '#f0c49a', suit: '#4a3a6a', tie: 'haori', stache: 2, brow: '#f3efe6', old: 1 },
+    bye: ['うむ。では、の', '……では'], items: [['……ところで', 'わしは、何の用\nじゃったかのう'], ['ひとつだけ', '今のは、\n独り言じゃ'], ['そういえば', '……いや、\nなんでもない']] },
+  { id: 'mirror', nm: '同じく切れない人', habit: '切るふりだけは、うまい', v: 205, segs: [3, 3], dur: [2.4, 4], fakes: ['lower', 'again', 'lower', 'pen'], n: [1, 2], bg: 'same', L: { hair: 'side', hc: '#4a3a52', skin: '#ffd9b3', suit: '#8a4a5a', tie: '#3f5f8a' },
+    bye: ['では、失礼いたします', 'いえ、失礼いたします', '今度こそ、失礼いたします'], items: [['あ、あの', 'そちらから、\n切ってください'], ['いえ、どうぞ', 'いえいえ、\nそちらから'], ['あ、もしかして', '十年前も、\nこうでしたよね']] }
+];
+const ITEMS = CALLS.flatMap((c, i) => c.items.map((it, j) => ({ id: c.id + j, call: i, op: it[0], body: it[1].replace(/\n/g, '') })));
+/* まぎらわしい音の文字と、釣られたときのひとこと */
+const FAKE = {
+  pen: { s: 'カチッ', why: 'ペンの音で、切ってしまった', dur: .6 }, again: { s: '', why: '「失礼いたします」の、途中だった', dur: .8 }, breath: { s: 'スゥ……', why: '相手は、息を吸っただけだった', dur: .8 },
+  tunnel: { s: '', why: 'トンネルに、入っただけだった', dur: 1.05 }, door: { s: 'ガチャ', why: 'ドアの音で、切ってしまった', dur: .6 }, tv: { s: 'ワハハ', why: 'テレビの笑い声だった', dur: .8 }, chin: { s: 'チーン', why: 'レンジの音で、切ってしまった', dur: .7 },
+  crackle: { s: 'プツ…プツ…', why: '雑音で、切ってしまった', dur: .7 }, noise: { s: 'ザザッ', why: '雑音で、切ってしまった', dur: .6 }, tea: { s: 'コトン', why: '湯のみを、置いただけだった', dur: .6 }, snore: { s: 'グゥ……', why: '会長は、寝ていただけだった', dur: 1 }, lower: { s: 'スッ', why: '相手は、切るふりをしただけだった', dur: .95 }
+};
+/* 判定の境界（相手が切ってから、押すまでの秒） */
+const EDGE = { yama: .1, perfect: .35, good: .6, close: 1 };
+const LABEL = { yama: '山勘', perfect: '阿吽の呼吸', good: 'お見事', close: 'まずまず', awk: '気まずい', rude: '無礼' };
+const ME = { hair: 'side', hc: '#2b2320', skin: '#ffd9b3', suit: '#3f5f8a', tie: '#c8321f' };
+
+const TITLES = [
+  { id: 't6', name: '全員に失礼いたしました', how: '7人全員と、電話を切る', ok: r => r.clear },
+  { id: 't4', name: '定年まで失礼いたします', how: '定年まで、受話器を持つ', ok: r => r.reach >= 7 },
+  { id: 't3', name: '朝まで受話器', how: '夜明けを、受話器とむかえる', ok: r => r.reach >= 4 },
+  { id: 't2', name: '無言の達人', how: '無言のまま、8秒以上待つ', ok: r => r.wait >= 8 },
+  { id: 't5', name: '間合いの名人', how: '「阿吽の呼吸」を、1回の挑戦で3度', ok: r => r.perf >= 3 },
+  { id: 't1', name: '電話番', how: '電話に出る', ok: () => true }
+];
+
+/* ============================================================
+   人物の体（正面向き。足元が原点）と受話器
+   ============================================================ */
+function reach(c, sx, sy, hx, hy, out, w, col, cuffCol) {   // 肩から手まで。ひじは外側に曲がる
+  const l1 = 36, l2 = 35, dx = hx - sx, dy = hy - sy, d = Math.min(l1 + l2 - .5, Math.max(8, Math.hypot(dx, dy))), a = Math.atan2(dy, dx), q = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)), k = a + q * out;
+  const ex = sx + Math.cos(k) * l1, ey = sy + Math.sin(k) * l1, wx = ex + (hx - ex) * .8, wy = ey + (hy - ey) * .8; taper(c, [[sx, sy, w], [ex, ey, w * .92], [wx, wy, w * .84]], col, 2.6); const b = Math.atan2(hy - ey, hx - ex); if (cuffCol) { c.save(); c.translate(wx, wy); c.rotate(b); rr(c, -1, -w * .46, 6, w * .92, 2); fillInk(c, cuffCol, 2); c.restore(); } return b;
+}
+function palm(c, x, y, a, skin) { c.save(); c.translate(x, y); c.rotate(a); oval(c, 3, 0, 9.4, 8.6); fillInk(c, skin, 2.4); c.restore(); }
+/* 受話器。原点は握るところ、上が耳 */
+function handset(c, x, y, rot, m, cell) {
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(m, 1);
+  if (cell) { rr(c, -8, -27, 15, 50, 4); fillInk(c, '#2a2f3a', 2.6); rect(c, -9, -21, 4, 36, '#8fd0e8'); c.restore(); return; }
+  c.beginPath(); c.moveTo(-15, -33); c.quadraticCurveTo(14, -34, 13, 0); c.quadraticCurveTo(14, 32, -15, 33); c.lineTo(-16, 19); c.quadraticCurveTo(-1, 17, -1, 0); c.quadraticCurveTo(-1, -17, -16, -19); c.closePath(); fillInk(c, '#efe4c8', 2.6); for (const s of [-1, 1]) { rr(c, -20, s * 26 - 9, 8, 18, 3); fillInk(c, '#cdbb92', 2.4); } c.restore();
+}
+/* 受話器を持つ手の位置。k=0 で耳、1 で下ろしきる */
+const grip = (w, sh, m, k) => { const q = easeIO(k); return { x: m * lerp(47, w + 25, q), y: lerp(sh - 34, sh + 46, q), r: m * lerp(.16, 1.15, q) }; };
+
+/* p: { x, y, s, sit, hs, walk, arms:'rest|cane|clap|flower|light|bow', ph:{m,k,cell}, lean, nod, e, tag } */
+function figure(c, L, p) {
+  const s = p.s, e = p.e || { eye: 'dot', t: clock.t }, sit = p.sit || 0, hs = p.hs || 54, hip = lerp(-76, -hs - 7, sit), sh = hip - 70, k = L.wide ? 1.16 : 1, dark = shade(L.suit, .74), bob = p.walk === undefined ? 0 : -Math.abs(Math.sin(p.walk)) * 4;
+  c.save(); c.translate(p.x, p.y + bob * s); if (p.alpha !== undefined) c.globalAlpha = p.alpha; c.scale(s, s); if (p.tilt) c.rotate(p.tilt);
+  if (!p.bust) for (const m of [-1, 1]) {
+    const x = m * 15 * k, f = p.walk === undefined ? 0 : Math.max(0, Math.sin(p.walk + (m > 0 ? 0 : Math.PI))) * 13; if (L.tie === 'haori') { if (m < 0) { poly(c, [-27, hip, -33, -6, 33, -6, 27, hip]); fillInk(c, shade(L.suit, .55), 2.6); } continue; }
+    taper(c, [[x, hip + 2, 27], [x * 1.05, -14 - f, 21]], dark, 2.6); c.beginPath(); c.ellipse(x * 1.05 + m * 3, -6 - f, 14, 7.5, 0, 0, TAU); fillInk(c, L.lady ? '#5a2a3a' : '#2a2220', 2.6);
+  }
+  c.translate(0, hip); c.rotate(p.lean || 0); c.translate(0, -hip);
+  const w = 35 * k, body = () => { c.beginPath(); c.moveTo(-13, sh - 7); c.quadraticCurveTo(-w, sh - 5, -w - 1, sh + 15); c.lineTo(-w + 4, hip + 9); c.quadraticCurveTo(0, hip + 15, w - 4, hip + 9); c.lineTo(w + 1, sh + 15); c.quadraticCurveTo(w, sh - 5, 13, sh - 7); c.closePath(); };
+  body(); fillInk(c, L.suit, 2.8);
+  if (L.guard) { poly(c, [-9, sh - 8, 0, sh + 4, 9, sh - 8]); fillInk(c, '#fffdf4', 2.2); poly(c, [-3.5, sh + 3, 3.5, sh + 3, 4, sh + 32, -4, sh + 32]); fillInk(c, INK, 1.6); for (const m of [-1, 1]) { rr(c, m * 19 - 9, sh + 19, 18, 13, 2); fillInk(c, shade(L.suit, 1.25), 2); } }
+  else if (L.tie === 'haori') { poly(c, [-14, sh - 8, 0, sh + 34, 14, sh - 8]); fillInk(c, '#fffdf4', 2.2); poly(c, [-16, sh - 7, -21, sh - 3, -6, hip + 11, 6, hip + 11, 21, sh - 3, 16, sh - 7, 0, sh + 38]); fillInk(c, shade(L.suit, .55), 2.2); }
+  else { poly(c, [-14, sh - 8, 0, sh + 46, 14, sh - 8]); fillInk(c, '#fffdf4', 2.2); if (L.tie) { poly(c, [-4.5, sh - 1, 4.5, sh - 1, 6.5, sh + 34, 0, sh + 43, -6.5, sh + 34]); fillInk(c, L.tie, 2); } for (const m of [-1, 1]) { poly(c, [m * 14, sh - 8, m * 22, sh - 2, m * 23, sh + 17, m * 17, sh + 20, m * 2, sh + 49]); fillInk(c, shade(L.suit, .8), 2.2); } line(c, [0, sh + 49, 0, hip + 11], 2.2); }
+  if (p.sash) { poly(c, [-w + 2, sh + 2, -w + 13, sh - 5, w - 2, hip - 2, w - 6, hip + 10]); fillInk(c, '#fffdf4', 2.4); text(c, '定年', 2, sh + 37, 13, '#c8321f', { rot: .74 }); }
+  /* 頭 */
+  c.save(); c.translate(0, sh - 43 + (p.nod || 0) * 17); c.scale(.76, .76 * (1 - .14 * (p.nod || 0))); headFront(c, L, e);
+  if (L.stub) { c.globalAlpha = L.stub; for (let i = 0; i < 22; i++) { const a = .25 + (Math.PI - .5) * i / 21, r = 40 + 7 * hash(i); oval(c, Math.cos(a) * r * .86, 6 + Math.sin(a) * r, 1.5); fill(c, '#5a5250'); } c.globalAlpha = 1; }
+  if (L.bags) for (const m of [-1, 1]) { c.beginPath(); c.arc(m * 20, 4, 9, .35, Math.PI - .35); ink(c, 2.2, `rgba(110,70,90,${L.bags})`); }
+  if (L.guard) { c.beginPath(); c.moveTo(-50, -30); c.quadraticCurveTo(-54, -72, 0, -74); c.quadraticCurveTo(54, -72, 50, -30); c.quadraticCurveTo(0, -42, -50, -30); fillInk(c, shade(L.suit, .8), 3); c.beginPath(); c.moveTo(-46, -31); c.quadraticCurveTo(0, -46, 46, -31); c.quadraticCurveTo(0, -18, -46, -31); fillInk(c, INK, 2); oval(c, 0, -54, 9); fillInk(c, '#ffcf3f', 2.4); }
+  c.restore();
+  /* 腕 */
+  const A = p.arms || 'rest', aw = L.tie === 'haori' ? 25 : 18, cf = L.tie === 'haori' ? '' : '#fffdf4', arm = (m, x, y, bend) => palm(c, x, y, reach(c, m * (w - 4), sh + 9, x, y, bend || -m, aw, L.suit, cf), L.skin), sw = p.walk === undefined ? 0 : Math.sin(p.walk) * 9;
+  const free = m => { if (A === 'desk') arm(m, m * 24, sh + 62); else arm(m, m * (w + 7) + sw * .4, sh + 66 - Math.abs(sw) * .4); };
+  if (p.ph) { const h = p.ph, g = grip(w, sh, h.m, h.k), dx = h.dx || 0, dy = h.dy || 0; free(-h.m); reach(c, h.m * (w - 4), sh + 9, g.x + dx, g.y + dy, h.m, aw, L.suit, cf); handset(c, g.x + dx, g.y + dy, g.r, h.m, h.cell); palm(c, g.x + dx + h.m * 1, g.y + dy + 1, h.m > 0 ? Math.PI * .95 : .1, L.skin); }
+  else if (A === 'clap') { const q = 9 + 7 * Math.abs(Math.sin(clock.t * 9 + p.x)); arm(-1, -q, sh + 34); arm(1, q, sh + 34); }
+  else if (A === 'flower') { arm(-1, -6, sh + 50); arm(1, 8, sh + 46); bouquet(c, 0, sh + 30, 1); }
+  else if (A === 'light') { free(1); arm(-1, -w - 22, sh + 40); c.save(); c.translate(-w - 28, sh + 38); c.rotate(-.12 + Math.sin(clock.t * 1.7) * .16); rr(c, -20, -6, 24, 12, 3); fillInk(c, '#3a4048', 2.4); c.restore(); }
+  else { free(-1); free(1); }
+  c.restore();
+}
+function bouquet(c, x, y, s) { c.save(); c.translate(x, y); c.scale(s, s); poly(c, [-24, -8, 24, -8, 5, 30, -5, 30]); fillInk(c, '#ffe9f0', 2.4); for (const [a, b, k] of [[-18, -13, '#e8487a'], [18, -13, '#e8487a'], [-7, -22, '#ffcf3f'], [8, -23, '#ff8fb0'], [0, -9, '#fff'], [-13, -4, '#ff8fb0'], [13, -4, '#ffcf3f']]) { oval(c, a, b, 9); fillInk(c, k, 2.2); oval(c, a, b, 3); fill(c, 'rgba(120,30,50,.45)'); } c.restore(); }
+
+/* ============================================================
+   職場（時間が進むほど変わる）と、電話の相手の部屋
+   ============================================================ */
+const LY = { py: 74, ph: 186, oy: 266, dy: 668, s: 1.46, mx: 196 };   // 相手の枠の上端と高さ、職場の上端、机の高さ、自分の大きさと位置
+const mix = (a, b, t) => { const f = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), p = f(a), q = f(b); return '#' + p.map((v, i) => Math.round(lerp(v, q[i], t)).toString(16).padStart(2, '0')).join(''); };
+const keyed = (K, P) => { const i = Math.min(K.length - 1, Math.floor(P)), n = Math.min(K.length - 1, i + 1); return Array.isArray(K[0]) ? K[i].map((v, j) => mix(v, K[n][j], P - i)) : typeof K[0] === 'number' ? lerp(K[i], K[n], P - i) : mix(K[i], K[n], P - i); };
+const SKY = [['#f08a4a', '#ffd79a'], ['#2a2f66', '#5a4f8a'], ['#10142f', '#262b57'], ['#0b0e22', '#1a1f42'], ['#4a5596', '#f7a888'], ['#6fb8e8', '#d9f0fa'], ['#6fc0ee', '#e3f4fb'], ['#f2a05a', '#ffe3b0']];
+const WALL = ['#e3d3b4', '#d6cfc0', '#cfcabf', '#77789a', '#a7a3b8', '#e8e2d2', '#ece4d0', '#f0e2c4'];
+const DARK = [0, .06, .1, .5, .26, 0, 0, 0];      // 部屋の暗さ
+const SEASON = [['#ffc4d8', 'petal'], ['#ffffff', 'sun'], ['#d8702a', 'leaf'], ['#ffffff', 'snow']];
+const cloud = (c, x, y, s, col = '#fff') => { for (const [a, b, r] of [[-20, 4, 13], [0, -4, 18], [20, 3, 14], [36, 8, 9], [-36, 9, 9]]) { oval(c, x + a * s, y + b * s, r * s); fill(c, col); } };
+
+/* 窓の外 */
+function windowView(c, x, y, w, h, P) {
+  const t = clock.t, [a, b] = keyed(SKY, P), g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, a); g.addColorStop(1, b); c.save(); rr(c, x, y, w, h, 4); c.save(); c.clip(); c.fillStyle = g; c.fillRect(x, y, w, h);
+  const night = P < 1 ? P * .8 : P < 4 ? 1 : P < 5 ? 5 - P : 0, yr = P >= 6 && P < 7, q = P - 6;
+  if (night > .3) for (let i = 0; i < 26; i++) { oval(c, x + hash(i) * w, y + hash(i * 3) * h * .6, .7 + hash(i * 5)); fill(c, `rgba(255,255,255,${(night - .3) * (.5 + .5 * Math.sin(t * 3 + i))})`); }
+  if (P < 1.1) { oval(c, x + w * .72, y + h * (.36 + .55 * P), h * .17); fill(c, '#ffe9a8'); }                       // 夕日
+  if (P > .9 && P < 4.6) { const m = (P - .9) / 3.7; oval(c, x + w * (.05 + .95 * m), y + h * (.62 - .46 * Math.sin(m * Math.PI)), h * .095); fill(c, '#fff6cf'); oval(c, x + w * (.05 + .95 * m) + h * .04, y + h * (.62 - .46 * Math.sin(m * Math.PI)) - h * .02, h * .08); fill(c, keyed(SKY, P)[0]); }
+  if (P > 4.1 && P < 6) { oval(c, x + w * .24, y + h * (1.02 - .42 * (P - 4.1)), h * .17); fill(c, '#fff3b0'); }     // 朝日
+  if (P > 4.6 || P < .8) for (let i = 0; i < 2; i++) cloud(c, x + ((i * 130 + t * 7 + P * 90) % (w + 90)) - 40, y + h * (.2 + .16 * i), .62 - i * .14, P < .8 ? '#ffd0a0' : '#fff');
+  /* ビル */
+  const bc = mix(night > .5 ? '#1a1d3a' : '#8fa6b4', night > .5 ? '#2a2f55' : '#a9c0cc', .4), grow = yr ? q * 3 : P >= 7 ? 3 : 0; for (let i = 0; i < 7; i++) { const bw = w / 6.4, bx = x + i * bw * .96 - 8, bh = h * (.28 + .34 * hash(i * 7 + 2)) * (1 + (grow * hash(i * 11 + 5)) * .16); rect(c, bx, y + h - bh, bw - 3, bh, mix(bc, night > .5 ? '#0b0e22' : '#7d95a5', hash(i) * .5)); for (let r = 0; r < bh / 13 - 1; r++) for (let k = 0; k < 3; k++) { const lit = night > .3 && hash(i * 31 + r * 7 + k) > (P < 2 ? .35 : P < 3 ? .62 : .86); rect(c, bx + 4 + k * (bw - 8) / 3, y + h - bh + 6 + r * 13, (bw - 14) / 3, 6, lit ? '#ffe08a' : night > .5 ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.45)'); } }
+  if (P >= 2 && P < 3.2) { const tx = x + w + 30 - ((t * 78) % (w + 330)); rect(c, x, y + h - 19, w, 4, '#0b0e22'); for (let i = 0; i < 4; i++) { rr(c, tx + i * 57, y + h - 41, 54, 22, 4); fillInk(c, '#c9d3da', 2); for (let k = 0; k < 4; k++) rect(c, tx + 5 + i * 57 + k * 12, y + h - 36, 9, 9, '#ffe9a0'); } rr(c, tx + 4, y + h - 40, 25, 9, 2); fill(c, INK); text(c, '最終', tx + 16.5, y + h - 35, 8, '#ff9d3a'); }
+  if (yr) { const S = SEASON[Math.floor(q * 15) % 4]; for (let i = 0; i < 16; i++) { const u = (t * (S[1] === 'snow' ? .3 : .45) + hash(i)) % 1, px = x + ((hash(i * 3) * w + Math.sin(t * 2 + i) * 9 + u * 26) % w), py = y + u * h; if (S[1] === 'sun') { if (i < 1) { oval(c, x + w * .8, y + h * .2, h * .16); fill(c, '#fff3b0'); cloud(c, x + w * .34, y + h * .4, 1.2); } } else { oval(c, px, py, S[1] === 'snow' ? 3 : 4.4, S[1] === 'snow' ? 3 : 2.5, t + i); fill(c, S[0]); } } }
+  if (P >= 7) for (let i = 0; i < 18; i++) { const u = (t * .3 + hash(i)) % 1; oval(c, x + (hash(i * 3) * w + Math.sin(t * 2 + i) * 10) % w, y + u * h, 4.6, 2.6, t + i); fill(c, '#ffc4d8'); }
+  c.restore(); rr(c, x, y, w, h, 4); ink(c, 4); line(c, [x + w / 2, y, x + w / 2, y + h], 5); line(c, [x + w / 2, y, x + w / 2, y + h], 2, '#efe6d2'); rr(c, x - 7, y + h, w + 14, 8, 2); fillInk(c, '#efe6d2', 2.6); c.restore();
+}
+function wallClock(c, x, y, r, P) {               // 針は時間どおり。月日が飛ぶあいだは回りつづける
+  const m = P >= 6 && P < 7 ? clock.t * 420 : P >= 7 ? 17 * 60 + 30 : minutesAt(P), a = m / 60 * TAU, b = m / 720 * TAU; oval(c, x, y, r); fillInk(c, '#fffdf4', 3.4); for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; line(c, [x + Math.cos(q) * r * .78, y + Math.sin(q) * r * .78, x + Math.cos(q) * r * .87, y + Math.sin(q) * r * .87], i % 3 ? 1.6 : 3); }
+  line(c, [x, y, x + Math.sin(b) * r * .46, y - Math.cos(b) * r * .46], 4.6); line(c, [x, y, x + Math.sin(a) * r * .72, y - Math.cos(a) * r * .72], 3); const s = clock.t * TAU / 4; line(c, [x, y, x + Math.sin(s) * r * .74, y - Math.cos(s) * r * .74], 1.4, '#c8321f'); oval(c, x, y, 2.8); fill(c, INK);
+}
+function calendar(c, x, y, P) {
+  const w = 62, h = 58, y0 = Math.floor(yearsAt(P)), flip = P > 6 && P < 7 ? (clock.t * 5) % 1 : -1; rr(c, x - w / 2, y, w, h, 3); fillInk(c, '#fffdf4', 2.6); rect(c, x - w / 2 + 1.5, y + 1.5, w - 3, 14, '#c8321f'); if (P < 6) { text(c, P < 4 ? '25' : '26', x, y + 37, 27, INK); text(c, P < 4 ? '金曜日' : '土曜日', x, y + 8.6, 9, '#fff'); } else { text(c, P >= 7 ? '定年' : `${Math.max(1, y0)}年後`, x, y + 36, P >= 7 ? 21 : 18, '#c8321f'); text(c, P >= 7 ? '本日' : 'あれから', x, y + 8.6, 9, '#fff'); }
+  if (flip >= 0) { c.save(); c.translate(x, y + 15); c.scale(1, 1 - flip * 1.9); rr(c, -w / 2, 0, w, h - 15, 2); fillInk(c, '#efe6d2', 2); c.restore(); }
+}
+/* まわりの人。帰る、見回る、出勤する、入れ替わる、祝う */
+const MATE = [{ hair: 'bob', hc: '#4a2f26', skin: '#ffe0c2', suit: '#c87a5a', tie: '', lady: 1 }, { hair: 'curl', hc: '#2c2320', skin: '#eebf92', suit: '#6a8a6a', tie: '#e0a030' }, { hair: 'short', hc: '#1f1a1c', skin: '#ffe0c2', suit: '#4a5f8a', tie: '#5ab0e0' }];
+const GUARD = { hair: 'short', hc: '#8a8580', skin: '#eebf92', suit: '#3a4f7a', tie: '', guard: 1, stache: 1 };
+const HAIRS = ['side', 'bob', 'curl', 'short', 'part', 'bun', 'pony', 'spike', 'flat'], SUITS = ['#c87a5a', '#6a8a6a', '#4a5f8a', '#8a5a8a', '#b8923a', '#5a8a9a', '#a3504a'], HC = ['#2c2320', '#4a2f26', '#6b4030', '#1f1a1c', '#8f5a2a'];
+const someone = n => { const h = HAIRS[Math.floor(hash(n * 3.1) * HAIRS.length)]; return { hair: h, hc: HC[Math.floor(hash(n * 5.7) * HC.length)], skin: ['#ffe0c2', '#f7cfa4', '#eebf92'][Math.floor(hash(n * 7.3) * 3)], suit: SUITS[Math.floor(hash(n * 9.1) * SUITS.length)], tie: hash(n) > .5 ? '#e0a030' : '', lady: /bob|bun|pony/.test(h) ? 1 : 0, glass: hash(n * 2.3) > .7 ? 1 : 0 }; };
+let later = [];                                   // 吹き出しは、自分より手前に描く
+function mates(c, P, sc) {
+  const t = clock.t, base = LY.dy + 34, spots = [[46, .3, 5.14], [338, .58, 5.4], [116, .84, 5.62]];
+  if (P >= 7) { [[44, 0], [104, 1], [300, 2], [350, 3]].forEach(([x, i]) => figure(c, i === 3 ? someone(41) : someone(31 + i), { x, y: base - 4 + Math.abs(Math.sin(t * 5 + i)) * -5, s: sc * 1.02, bust: 1, arms: i === 2 ? 'flower' : 'clap', e: { eye: 'happy', mouth: 'grin', t } })); return; }
+  spots.forEach(([x, out, inn], i) => {
+    let L = MATE[i], px = x, walk, say = '', e = { eye: (t * .3 + i * .3) % 1 < .04 ? 'shut' : 'dot', ly: .6, t }; const dir = x > 195 ? 1 : -1;
+    if (P < out) { /* まだ働いている */ } else if (P < out + .2) { const q = (P - out) / .2; px = x + dir * easeIn(q) * 130; walk = t * 14; e.ly = 0; say = 'お先に失礼します'; }
+    else if (P < inn) return; else if (P < inn + .16) { const q = (P - inn) / .16; px = x + dir * (1 - easeOut(q)) * 130; walk = t * 14; e.ly = 0; }
+    else if (P < 6) { say = P < inn + .34 ? ['おはようございます', '昨日と、同じ服？', 'まだ電話してる…'][i] : ''; } else L = someone(Math.floor((P - 6) * 11 + i * 1.7) * 3 + i);
+    figure(c, L, { x: px, y: base + Math.sin(t * 6 + i * 2) * 1.2, s: sc, bust: 1, walk, arms: 'rest', e }); if (say && Math.abs(px - x) < 80) later.push([say, x > 195 ? 327 : Math.min(x, 64), base - 232 * sc, clamp(px, 20, 370), base - 196 * sc, 12]);
+  });
+  if (P >= 3 && P < 4) { const x = guardX(P); figure(c, GUARD, { x, y: base + 6, s: sc * 1.06, bust: 1, arms: 'light', walk: Math.abs(x - 334) < 2 ? undefined : t * 9, e: { eye: Math.abs(x - 334) < 2 ? 'wide' : 'dot', lx: -1.4, t, stache: 1 } }); if (Math.abs(x - 334) < 2) later.push(['まだ、いらしたんですか', 300, base - 262 * sc, 336, base - 224 * sc, 13.5]); }
+}
+/* 警備員は右から来て、立ち止まって声をかけ、後ろを通って帰る */
+const guardX = P => { const q = P - 3; return q < .14 ? lerp(450, 334, easeOut(q / .14)) : q < .62 ? 334 : lerp(334, -80, easeIO((q - .62) / .34)); };
+function lightBeam(c, P) { if (P < 3 || P >= 4) return; const x = guardX(P) - 38, y = LY.dy + 6 - 104 * .72, a = Math.PI + .1 + Math.sin(clock.t * 1.7) * .16; c.save(); c.globalAlpha = .34; const g = c.createLinearGradient(x, y, x + Math.cos(a) * 300, y + Math.sin(a) * 300); g.addColorStop(0, '#fff6c0'); g.addColorStop(1, 'rgba(255,246,192,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a - .28) * 320, y + Math.sin(a - .28) * 320); c.lineTo(x + Math.cos(a + .28) * 320, y + Math.sin(a + .28) * 320); c.fill(); c.restore(); }
+
+/* 職場の奥（自分より後ろ） */
+function officeBack(c, P) {
+  const H = view.H, oy = LY.oy - 14, wh = Math.min(168, LY.dy - LY.oy - 172 * (LY.s / 1.46) * .92); rect(c, 0, oy, W, H - oy, keyed(WALL, P)); rect(c, 0, LY.dy - 74, W, 90, 'rgba(90,60,40,.13)'); line(c, [0, LY.dy - 74, W, LY.dy - 74], 1.8, 'rgba(30,21,18,.3)');
+  windowView(c, 16, LY.oy + 16, 206, wh, P); if (P < 7) wallClock(c, 306, LY.oy + 48, 32, P); calendar(c, 306, LY.oy + 90, P);
+  if (P >= 7) { const y = LY.oy + 6; rr(c, 34, y, 322, 40, 4); fillInk(c, '#c8321f', 3); text(c, '祝　定年退職', 195, y + 21, 23, '#fffdf4', { serif: 1 }); for (const x of [34, 356]) { oval(c, x, y + 20, 15); fillInk(c, '#ffcf3f', 2.6); oval(c, x, y + 20, 7); fillInk(c, '#fff', 2); } }
+  if (P > 2.02 && P < 2.5) later.push(['まもなく、最終電車です', 119, LY.oy + 48, 150, LY.oy + wh - 26, 12.5]);
+  mates(c, P, .72);
+}
+/* 机（自分より手前） */
+function officeFront(c, P, o = {}) {
+  const H = view.H, y = LY.dy, yr = clamp(P - 6, 0, 1); rect(c, 0, y, W, H - y, '#a8744a'); rect(c, 0, y, W, 17, '#c98f5a'); line(c, [0, y, W, y], 3); line(c, [0, y + 17, W, y + 17], 2, SOFT); for (let i = 0; i < 6; i++) line(c, [i * 74 - 10, y + 30 + (i % 3) * 22, i * 74 + 46, y + 30 + (i % 3) * 22], 1.6, 'rgba(60,30,10,.22)');
+  /* 画面（箱型→薄型→空中） */
+  c.save(); c.translate(54, y + 8); if (yr < .72) { const w = yr < .3 ? 82 : 92, d = yr < .3 ? 62 : 54; rr(c, -w / 2, -d - 9, w, d, 5); fillInk(c, yr < .3 ? '#d9d2c0' : '#3a3f4a', 2.8); rr(c, -9, -10, 18, 9, 2); fillInk(c, '#b8b0a0', 2.4); if (yr < .3) { rr(c, -16, -d + 12, 32, 20, 3); ink(c, 1.8, SOFT); } } else { c.globalAlpha = .6 + .15 * Math.sin(clock.t * 7); rr(c, -42, -78 + Math.sin(clock.t * 2) * 3, 84, 48, 5); fill(c, '#8fe8ff'); ink(c, 2, '#2f86a5'); for (let i = 0; i < 3; i++) rect(c, -32, -70 + i * 12 + Math.sin(clock.t * 2) * 3, 60 - i * 14, 5, '#fff'); c.globalAlpha = 1; } c.restore();
+  /* 湯のみが、時間とともに増える */
+  const n = Math.min(6, Math.floor(P) + 1); for (let i = 0; i < n; i++) { const x = 108 + (i % 4) * 19 + (i > 3 ? 9 : 0), z = y + 6 - (i > 3 ? 15 : 0); rr(c, x - 7.5, z - 15, 15, 17, 3); fillInk(c, i % 2 ? '#6f9aa8' : '#e8e0cf', 2.2); } if (P < 6) for (let i = 0; i < 2; i++) { const u = (clock.t * .5 + i * .5) % 1, x = 108 + ((n - 1) % 4) * 19; c.beginPath(); c.moveTo(x + i * 5 - 3, y - 14 - u * 18); c.quadraticCurveTo(x + i * 5 + 3, y - 20 - u * 18, x + i * 5 - 2, y - 26 - u * 18); ink(c, 2, `rgba(255,255,255,${.7 * (1 - u)})`); }
+  /* 観葉植物が、育つ */
+  const gr = P < 6 ? .55 + P * .03 : lerp(.7, 2.5, yr); c.save(); c.translate(364, y + 6); for (const [a, l] of [[-.7, 26], [-.2, 34], [.3, 30], [.7, 22]]) { c.save(); c.rotate(a + Math.sin(clock.t * 1.4 + a * 5) * .03); c.beginPath(); c.moveTo(0, -11); c.quadraticCurveTo(-7 * gr, -l * gr * .7, 0, -l * gr - 11); c.quadraticCurveTo(7 * gr, -l * gr * .7, 0, -11); fillInk(c, '#5fae62', 2); c.restore(); } poly(c, [-13, -13, 13, -13, 10, 4, -10, 4]); fillInk(c, '#c8643a', 2.4); c.restore();
+  /* 電話機 */
+  const bx = 292, by = y + 9; if (!o.noBase) { poly(c, [bx - 36, by - 16, bx + 36, by - 16, bx + 43, by + 5, bx - 43, by + 5]); fillInk(c, '#efe4c8', 2.8); rr(c, bx - 14, by - 13, 28, 14, 2); fillInk(c, '#fffdf4', 1.6); for (let i = 0; i < 6; i++) rect(c, bx - 10 + (i % 3) * 8, by - 10 + Math.floor(i / 3) * 6, 5, 3.6, '#6b5a4b'); const on = o.lamp && (clock.t * 1.6) % 1 < .55; oval(c, bx + 26, by - 6, 4); fillInk(c, on ? '#ff3b2a' : '#8a5a4a', 1.8); if (o.down) { c.save(); c.translate(bx, by - 25 + (o.bounce || 0)); c.rotate(-Math.PI / 2); handset(c, 0, 0, 0, 1); c.restore(); } }
+}
+const SOFT = 'rgba(30,21,18,.4)';
+/* 受話器のコード */
+function cord(c, x0, y0, x1, y1) { const n = 40, L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / L, ny = (x1 - x0) / L; c.beginPath(); for (let i = 0; i <= n; i++) { const u = i / n, s = Math.sin(u * TAU * 9) * 4.4 * Math.sin(u * Math.PI), sag = Math.sin(u * Math.PI) * 18, x = lerp(x0, x1, u) + nx * s, y = lerp(y0, y1, u) + ny * s + sag; i ? c.lineTo(x, y) : c.moveTo(x, y); } ink(c, 5); ink(c, 2.2, '#efe4c8'); }
+
+/* 自分の見た目。待つほどくたびれ、月日とともに年をとる */
+function meLook(P) { const y = yearsAt(P), L = Object.assign({}, ME); L.hc = y < 6 ? ME.hc : mix(ME.hc, '#efeae0', inv(6, 30, y)); if (P > 2.4 && P < 6.05) { L.bags = inv(2.4, 3.6, P) * .8; L.stub = inv(3, 5, P) * .85; } if (y > 14) L.glass = 1; if (y > 24) L.old = 1; if (y > 9) L.suit = y > 20 ? '#5a5a6a' : '#4a6a5a'; return L; }
+
+/* 相手の部屋。枠は w×h、左上が原点 */
+const ROOM = {
+  office(c, w, h, t) { rect(c, 0, 0, w, h, '#b9d3d6'); for (const [x, k] of [[12, '#c8643a'], [27, '#4a7f9a'], [42, '#e0a030'], [57, '#5a8a6a']]) { rect(c, x, 34, 13, 44, k); c.strokeStyle = INK; c.lineWidth = 2; c.strokeRect(x, 34, 13, 44); } line(c, [4, 79, 78, 79], 4); rect(c, w - 96, 16, 78, 62, '#e8f3f4'); c.strokeStyle = INK; c.lineWidth = 2.4; c.strokeRect(w - 96, 16, 78, 62); for (let i = 0; i < 5; i++) line(c, [w - 94, 26 + i * 11, w - 20, 26 + i * 11], 2, '#a9c0c4'); },
+  ryokan(c, w, h, t) { rect(c, 0, 0, w, h, '#e8cf9a'); rect(c, 0, h * .62, w, h, '#b9b56a'); for (let i = 0; i < 6; i++) { const x = 8 + i * (w - 16) / 6, sw = Math.sin(t * 1.6 + i) * 3; poly(c, [x, 0, x + (w - 16) / 6 - 3, 0, x + (w - 16) / 6 - 3 + sw, 46, x + sw, 46]); fillInk(c, '#7a2f4a', 2.2); } text(c, 'ゆ', w / 2 + 70, 23, 26, '#fffdf4', { serif: 1 }); oval(c, w - 34, 88, 17, 21); fillInk(c, '#ffb84a', 2.6); line(c, [w - 34, 46, w - 34, 66], 2.4); },
+  train(c, w, h, t) { rect(c, 0, 0, w, h, '#c9d3cf'); rr(c, 10, 18, w - 20, h * .62, 12); c.save(); fill(c, '#8fc4e0'); c.clip(); rect(c, 0, h * .5, w, h, '#7fae6a'); for (let i = 0; i < 4; i++) { const x = w - ((t * 230 + i * 130) % (w + 130)); rect(c, x, 0, 7, h, '#6b7480'); } c.restore(); rr(c, 10, 18, w - 20, h * .62, 12); ink(c, 3); for (let i = 0; i < 5; i++) { const x = 40 + i * 72, q = Math.sin(t * 4) * 5; line(c, [x, 0, x + q, 25], 2.4); oval(c, x + q, 34, 9); ink(c, 5); oval(c, x + q, 34, 9); ink(c, 2.4, '#fff'); } },
+  chanoma(c, w, h, t) { rect(c, 0, 0, w, h, '#dfc7a0'); rect(c, w - 118, 12, 104, 76, '#fffdf0'); for (let i = 0; i <= 4; i++) line(c, [w - 118 + i * 26, 12, w - 118 + i * 26, 88], 2, '#8a5a34'); for (let i = 0; i <= 3; i++) line(c, [w - 118, 12 + i * 25.300, w - 14, 12 + i * 25.300], 2, '#8a5a34'); rr(c, w - 160, h - 52, 200, 80, 14); fillInk(c, '#c8543a', 2.8); for (const x of [w - 104, w - 84, w - 94]) { oval(c, x, h - 58 - (x === w - 94 ? 13 : 0), 10.5, 9); fillInk(c, '#f79a2a', 2.2); } const q = Math.sin(t * 3) * .16; c.save(); c.translate(w - 42, h - 50); oval(c, 0, -13, 21, 17); fillInk(c, '#fff', 2.6); for (const s of [-1, 1]) { poly(c, [s * 17, -20, s * 13, -35, s * 4, -27]); fillInk(c, '#fff', 2.4); line(c, [s * 5 - 3, -13, s * 5 + 3, -13], 2.2); } c.rotate(q); c.restore(); },
+  abroad(c, w, h, t) { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#2a7fc0'); g.addColorStop(1, '#bfe8f5'); c.fillStyle = g; c.fillRect(0, 0, w, h); oval(c, w - 44, 32, 17); fill(c, '#fff3b0'); for (const [x, b, k] of [[8, 76, '#7f95a8'], [44, 104, '#93a9ba'], [w - 150, 92, '#7f95a8'], [w - 112, 126, '#93a9ba'], [w - 70, 84, '#7f95a8'], [w - 36, 106, '#93a9ba']]) { rect(c, x, h - b, 34, b, k); c.strokeStyle = INK; c.lineWidth = 2; c.strokeRect(x, h - b, 34, b); for (let r = 0; r < b / 13 - 1; r++) for (let q = 0; q < 3; q++) rect(c, x + 5 + q * 9, h - b + 7 + r * 13, 6, 7, '#d9ecf2'); } line(c, [w - 95, h - 126, w - 95, h - 148], 3); },
+  washitsu(c, w, h, t) { rect(c, 0, 0, w, h, '#d9c49a'); rect(c, 0, h * .66, w, h, '#a8a45a'); rr(c, w - 122, 8, 60, 92, 2); fillInk(c, '#fffdf4', 2.6); text(c, '忍\n耐', w - 92, 53, 31, INK, { serif: 1, lh: 1.1 }); c.save(); c.translate(w - 34, h * .72); poly(c, [-22, 0, 22, 0, 17, 13, -17, 13]); fillInk(c, '#5a6e8a', 2.6); taper(c, [[0, 0, 8], [-7, -18, 6], [7, -32, 5]], '#8a5a34', 2.2); for (const [x, y, r] of [[-15, -22, 14], [15, -36, 15], [-2, -45, 11]]) { oval(c, x, y, r, r * .6); fillInk(c, '#4f8a4a', 2.4); } c.restore(); },
+  same(c, w, h, t) { rect(c, 0, 0, w, h, '#d3c4d6'); c.save(); c.translate(w, 0); c.scale(-1, 1); rr(c, 14, 14, 118, 78, 4); fillInk(c, '#3a4a8a', 3.4); for (let i = 0; i < 6; i++) { const b = 20 + hash(i + 3) * 32; rect(c, 18 + i * 19, 90 - b, 16, b, '#1f2750'); rect(c, 22 + i * 19, 96 - b, 5, 4, '#ffe08a'); } rr(c, 14, 14, 118, 78, 4); ink(c, 3.4); line(c, [73, 14, 73, 92], 3.4); c.restore(); }
+};
+/* 粒 */
+let bits = [];
+function puff(type, x, y, n, o = {}) { if (CALM && n > 3) n = 3; for (let i = 0; i < n; i++) { const a = o.a === undefined ? rnd(TAU) : o.a + rnd(-1, 1) * (o.sp || .5), v = rnd(o.v0 || 20, o.v1 || 80); bits.push({ type, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: rnd(.6, 1) * (o.life || .6), s: rnd(.7, 1.3) * (o.s || 1), q: rnd(TAU), k: pick(['#ffcf3f', '#e8487a', '#5ab0e0', '#fff', '#7fc06a']) }); } if (bits.length > 120) bits = bits.slice(-120); }
+function stepBits(dt) { for (const b of bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.type === 'conf') { b.vy += 160 * dt; b.vx *= 1 - dt; } } bits = bits.filter(b => b.t < b.life); }
+function drawBits(c) { for (const b of bits) { const k = b.t / b.life; c.save(); c.translate(b.x, b.y); if (b.type === 'star') { c.rotate(b.q + b.t * 4); shine(c, 0, 0, 13 * b.s * (1 - k)); } else { c.rotate(b.q + b.t * 7); c.globalAlpha = Math.min(1, (1 - k) * 3); rect(c, -4, -2.5, 8, 5, b.k); } c.restore(); } }
+function focus(c, x, y, r, a, col = INK, n = 46, seed = 0) { c.save(); c.globalAlpha = a; c.fillStyle = col; for (let i = 0; i < n; i++) { const q = (i + hash(i + seed)) / n * TAU, w = .006 + .018 * hash(i * 3 + seed), R = r * (1 + .5 * hash(i * 7 + seed)); c.beginPath(); c.moveTo(x + Math.cos(q) * R, y + Math.sin(q) * R); c.lineTo(x + Math.cos(q - w) * 900, y + Math.sin(q - w) * 900); c.lineTo(x + Math.cos(q + w) * 900, y + Math.sin(q + w) * 900); c.fill(); } c.restore(); }
+
+/* ============================================================
+   画面を描く
+   ============================================================ */
+function resized() {
+  const H = view.H, k = inv(640, 860, H), x = Math.max(0, H - 860); LY.py = 74 + x * .1; LY.ph = lerp(134, 190, k) + x * .12; LY.oy = LY.py + LY.ph + 6; LY.dy = H - lerp(146, 178, k) - x * .1; LY.s = lerp(1.1, 1.48, k) + x * .0008;
+  const s = stage.style; s.setProperty('--py', LY.py); s.setProperty('--ph', LY.ph); s.setProperty('--oy', LY.oy); stage.toggleAttribute('data-low', H < 720);
+}
+const PX = 8, PW = 374;                           // 相手の枠
+const baseY = () => LY.dy + 84 * LY.s;            // 自分の足元（机の下にある）
+const myHead = () => LY.dy - 105 * LY.s;
+
+/* 自分 */
+function mePose() {
+  const m = G.mode, t = clock.t, P = G.P, q = G.quiet, blink = (t * .37) % 1 < .045, e = { eye: blink ? 'shut' : 'dot', t, mouth: 'flat', lx: 0, ly: 0 }, ph = { m: 1, k: 0 }, p = { x: LY.mx, y: baseY(), s: LY.s, bust: 1, arms: 'desk', e, ph, sash: P >= 7 };
+  const amp = CALM ? 0 : Math.min(3.4, q * .16 + (P >= 3 && P < 6 ? .7 : 0)); ph.dx = Math.sin(t * 47) * amp; ph.dy = Math.cos(t * 41) * amp * .8; p.x += Math.sin(t * 43) * amp * .25;
+  if (m === 'intro') { ph.k = G.fresh ? 1 - easeIO(G.t / .5) : G.t < .25 ? 1 - easeIO(G.t / .25) : 0; e.mouth = 'smile'; }
+  if (m === 'close') { const u = inv(.36, .86, G.t); p.nod = Math.sin(u * Math.PI) * .62; e.eye = u > 0 && u < 1 ? 'shut' : e.eye; e.mouth = u > 0 && u < 1 ? 'talk' : 'smile'; }
+  if (m === 'wait') { ph.k = .1 * Math.max(0, Math.sin(q * 2.2)); e.lx = 1; e.ly = q > 1 ? Math.sin(q * 1.3) * .5 : 0; e.sweat = q > 2.2 || G.k > 3 ? 1 : 0; e.mouth = q > 3 ? 'wavy' : 'flat'; if (P > 3 && P < 6 && !blink) e.eye = (t * .23) % 1 < .3 ? 'shut' : 'glare'; }
+  if (m === 'butt') { const u = G.t; ph.k = Math.max(0, .16 * (1 - u * 5)); e.eye = u < .72 ? 'wide' : 'dot'; e.mouth = u < .72 ? 'o' : 'talk'; e.sweat = 1; if (u > .8) p.nod = .3 * Math.abs(Math.sin((u - .8) * 5)); }
+  if (m === 'cut') { const u = G.t; e.lx = 1; e.sweat = 1; e.eye = u < .5 ? 'wide' : blink ? 'shut' : u < 3 ? 'dot' : 'glare'; e.mouth = u < .5 ? 'o' : 'wavy'; if (P > 3.2 && P < 5 && (t * .3) % 1 < .5) { e.eye = 'shut'; p.nod = .25 + .1 * Math.sin(t * 2); } }
+  if (m === 'down' || m === 'rude') { const u = easeIO(G.t / .24); ph.k = u; ph.dx = ph.dy = 0; const bad = m === 'rude'; e.eye = bad ? 'wide' : G.j === 'awk' ? 'dot' : 'happy'; e.mouth = bad ? 'big' : G.j === 'awk' ? 'wavy' : 'smile'; e.sweat = bad || G.j === 'awk' ? 1 : 0; if (bad && G.t > .24) p.x += Math.sin(t * 60) * 3 * Math.max(0, 1 - G.t * 1.6); }
+  if (m === 'party') { const u = G.t; ph.dx = ph.dy = 0; if (G.end === 'B') { e.eye = u > 3.1 ? 'wide' : blink ? 'shut' : 'dot'; e.mouth = u > 4.6 ? 'big' : u > 3.1 ? 'o' : 'wavy'; e.lx = u > 1.6 ? 1.2 : 0; e.sweat = u > 3.1 ? 1 : 0; } else { ph.k = u < .3 ? easeIO(u / .3) : u > 3 ? 1 - easeIO((u - 3) / .25) : 1; e.eye = u < 2.2 ? 'happy' : 'wide'; e.mouth = u < 2.2 ? 'grin' : u > 4.7 ? 'big' : 'o'; e.sweat = u > 2.2 ? 1 : 0; } }
+  if (m === 'result') { const bad = G.end === 'R'; ph.k = 1; e.eye = bad ? 'shut' : 'happy'; p.nod = bad ? .7 : 0; e.mouth = bad ? 'wavy' : 'smile'; }
+  if (G.demo) { ph.k = .08 * Math.max(0, Math.sin(t * 2)); e.lx = Math.sin(t * .8); e.sweat = P > .8 ? 1 : 0; e.mouth = P > 3 ? 'wavy' : 'flat'; if (P > 3 && P < 6 && !blink) e.eye = 'glare'; if (P >= 7) { e.eye = 'wide'; e.mouth = 'o'; } }
+  if (ph.k > .96) { p.down = true; p.ph = null; } return p;
+}
+/* 相手。時代がいっしょに進むのは「同じく切れない人」だけ */
+function herPose() {
+  const m = G.mode, t = clock.t, K = CALLS[G.k], h = LY.ph, s = lerp(.86, 1.1, inv(134, 190, h)), e = { eye: (t * .33) % 1 < .045 ? 'shut' : 'dot', t, mouth: 'flat', lx: 1 }, ph = { m: -1, k: 0, cell: K.cell }, p = { x: 102, y: h + 78 * s, s, bust: 1, e, ph };
+  let L = K.L; if (K.id === 'mirror') { const y = yearsAt(G.P); if (y > 6) L = Object.assign({}, L, { hc: mix('#4a3a52', '#efeae0', inv(6, 30, y)), old: y > 24 ? 1 : 0, glass: y > 14 ? 1 : 0 }); }
+  if (m === 'intro') { p.x = lerp(-80, 102, easeBack(G.t / .34)); e.mouth = 'smile'; e.eye = 'happy'; }
+  if (m === 'close') { const u = inv(0, .5, G.t); p.nod = Math.sin(u * Math.PI) * .6; e.mouth = u < 1 ? 'talk' : 'smile'; e.eye = u < 1 ? 'happy' : 'dot'; }
+  if (m === 'wait') {
+    const S0 = G.plan[G.seg], left = S0.dur - G.quiet, f = G.fake; e.ly = Math.sin(t * .9) * .5; e.sweat = G.quiet > 2.4 ? 1 : 0; p.lean = Math.sin(t * 1.1) * .02;
+    if (left < .3) ph.k = .46 * easeOut(1 - left / .3); if (f) { const u = G.ft / FAKE[f].dur, b = Math.sin(clamp(u, 0, 1) * Math.PI); if (f === 'lower') { ph.k = .5 * b; e.ly = .8; } if (f === 'again') { p.nod = .6 * b; e.eye = 'happy'; e.mouth = 'talk'; } if (f === 'breath') { e.mouth = 'o'; p.y -= b * 5; } if (f === 'snore') { e.eye = 'shut'; p.nod = .5 * b; e.mouth = 'o'; } if (f === 'tv') { e.eye = 'happy'; e.mouth = 'grin'; } if (f === 'door' || f === 'chin') { e.lx = -1.6; e.eye = 'wide'; } if (f === 'tea') { e.eye = 'shut'; } if (f === 'noise' || f === 'crackle') p.x += Math.sin(t * 90) * 5 * b; if (f === 'pen') e.lx = 1.4; }
+  }
+  if (m === 'butt') { const u = G.t; ph.k = .46 * Math.max(0, 1 - u * 6); p.lean = .08 * Math.min(1, u * 8); p.x += 16 * easeBack(u / .2); e.eye = u < .7 ? 'wide' : 'dot'; e.mouth = 'talk'; e.b1 = 5; }
+  if (m === 'rude') { e.eye = 'wide'; e.mouth = G.t < .5 ? 'o' : 'big'; e.sweat = 1; ph.k = .1; p.x += Math.sin(t * 55) * 3 * Math.max(0, 1 - G.t); }
+  if (m === 'party') { e.eye = 'happy'; e.mouth = 'talk'; p.lean = .06; if (K.id !== 'mirror') L = Object.assign({}, L, { hc: '#efeae0', old: 1 }); }
+  return [L, p];
+}
+function chip(c, s, right, y, col, on) { c.save(); c.font = `900 12.5px ${SANS}`; const w = c.measureText(s).width + 31, x = right - w; rr(c, x, y, w, 23, 11.5); fillInk(c, '#fffdf4', 2.4); oval(c, x + 13, y + 11.5, 4.8); fillInk(c, on ? col : '#d8ccb4', 1.8); text(c, s, x + 22, y + 12.2, 12.5, col === '#2f9d58' ? INK : col, { align: 'left' }); c.restore(); }
+function drawPanel(c) {
+  const m = G.mode, K = CALLS[G.k], y = LY.py, h = LY.ph, t = clock.t, dead = m === 'cut' || m === 'down' || (m === 'party' && (G.end === 'B' || G.t < 3.1)), u = G.t, rx = PW - 9; c.save(); rr(c, PX, y, PW, h, 9); c.clip(); c.translate(PX, y);
+  if (dead) {                                     // 切れた。枠ごと真っ暗になる
+    const q = m === 'cut' ? u : 9, P = G.P; rect(c, 0, 0, PW, h, '#1b1922'); c.save(); c.globalAlpha = .5; for (let i = -4; i < 14; i++) { poly(c, [i * 40, h, i * 40 + 20, h, i * 40 + 90, 0, i * 40 + 70, 0]); fill(c, '#24212e'); } c.restore();
+    if (m === 'cut') {
+      if (q < .3) { c.fillStyle = `rgba(255,90,60,${.7 * (1 - q / .3)})`; c.fillRect(0, 0, PW, h); }
+      const z = 1 + 1.1 * Math.max(0, 1 - q / .1), up = smooth(.9, 1.25, q); text(c, 'プツッ', PW / 2, h * lerp(.47, .3, up), lerp(66, 34, up), '#fff', { serif: 1, sx: z, sy: z, out: '#c8321f', ow: lerp(14, 8, up), rot: -.05 });
+      if (q > .9) { const n = Math.floor(t * 1.0) % 2; for (let i = 0; i < 3; i++) text(c, 'ツー', PW / 2 - 92 + i * 92, h * .62, 31, '#ff8a6a', { sx: 1 + .07 * Math.sin(t * 6 + i), rot: Math.sin(t * 3 + i) * .05 }); if (n) for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(PW / 2, h * .62, 118 + i * 22, -.32, .32); ink(c, 2.4, `rgba(255,138,106,${.7 - i * .2})`); c.beginPath(); c.arc(PW / 2, h * .62, 118 + i * 22, Math.PI - .32, Math.PI + .32); ink(c, 2.4, `rgba(255,138,106,${.7 - i * .2})`); } }
+    }
+    if (P > 4 && (m === 'cut' || m === 'party')) web(c, 0, 0, inv(4, 6.6, P)); if (P > 5 && (m === 'cut' || m === 'party')) { c.save(); c.translate(PW, h); c.scale(-1, -1); web(c, 0, 0, inv(5, 7, P)); c.restore(); }
+    if (m === 'party' && G.end === 'B') text(c, 'ツー　ツー　ツー', PW / 2, h * .52, 26, 'rgba(255,138,106,.75)');
+  } else {
+    ROOM[K.bg](c, PW, h, t); const [L, p] = herPose(); figure(c, L, p); const f = m === 'wait' && G.fake;
+    if (f === 'tunnel') { const q = Math.sin(clamp(G.ft / FAKE.tunnel.dur, 0, 1) * Math.PI); c.fillStyle = `rgba(16,16,24,${Math.min(.94, q * 2.2)})`; c.fillRect(0, 0, PW, h); text(c, 'ゴォーーーッ', PW / 2 + 30, h * .44, 32, '#fff', { out: '#3a4a6a', rot: -.05 }); text(c, 'トンネル内　通話中', PW / 2 + 30, h * .7, 14, '#cfe0f0'); }
+    else if (f === 'again') bubble(c, '失礼いたします', 262, h * .45, 158, h * .56, { size: 16, pop: inv(0, .12, G.ft) });
+    else if (f) { const q = G.ft / FAKE[f].dur, z = 1 + .7 * Math.max(0, 1 - G.ft / .09); c.save(); c.globalAlpha = 1 - smooth(.75, 1, q); text(c, FAKE[f].s, 262, h * .47, FAKE[f].s.length > 4 ? 33 : 44, '#fff', { serif: 1, out: '#4a4a5a', ow: 11, sx: z, sy: z, rot: -.05 }); c.restore(); }
+    if (f === 'noise' || f === 'crackle') for (let i = 0; i < 9; i++) rect(c, 0, hash(i + Math.floor(t * 24)) * h, PW, 2 + hash(i * 3) * 4, 'rgba(255,255,255,.55)');
+    if (m === 'close') bubble(c, G.bye, 258, h * .42, 156, h * .56, { size: G.bye.length > 9 ? 15 : 17, pop: inv(0, .12, u) });
+    if (m === 'wait' && !f) for (let i = 0; i < 3; i++) { const q = (t * .9 + i * .22) % 1; oval(c, 226 + i * 27, h * .47 + Math.sin(q * TAU) * 3, 5.5); fillInk(c, '#fffdf4', 2.4); }
+    if (m === 'butt') { const I = K.items[G.plan[G.seg].item]; if (u < .72) { c.save(); c.globalAlpha = .35; focus(c, 262, h * .46, 92, 1, '#fff', 30, 3); c.restore(); bubble(c, I[0], 262, h * .45, 168, h * .56, { size: I[0].length > 9 ? 17 : 21, pop: inv(0, .11, u), bg: '#ffe36b' }); } else { bubble(c, I[1], 258, h * .47, 168, h * .58, { size: 16.5, pop: inv(.72, .84, u) }); if (G.isNew && u > .86) { const z = easeBack((u - .86) / .14); c.save(); c.translate(348, h * .69); c.rotate(-.12); c.scale(z, z); rr(c, -24, -11, 48, 22, 4); fillInk(c, '#c8321f', 2.6); text(c, 'NEW', 0, 1, 14, '#fff'); c.restore(); } } }
+    if (m === 'rude') { bubble(c, u < .75 ? '……え？' : '切った？　いま', 262, h * .45, 162, h * .56, { size: 19, pop: u < .75 ? inv(.05, .18, u) : inv(.75, .87, u) }); }
+    if (m === 'party') bubble(c, u < 4.5 ? 'あ、そういえば' : `${YEARS}年前の\n件ですが`, 262, h * .45, 162, h * .56, { size: 20, pop: u < 4.5 ? inv(3.3, 3.45, u) : inv(4.5, 4.65, u), bg: u < 4.5 ? '#ffe36b' : '#fffdf4' });
+    if (m === 'intro') { const q = easeOut(inv(.08, .3, u)); c.save(); c.translate((1 - q) * 120, 0); c.globalAlpha = q; rr(c, 172, h * .24, 194, h * .5, 6); fillInk(c, '#fffdf4', 2.8); text(c, `${G.k + 1}人目`, 184, h * .24 + 1, 14, '#fff', { align: 'left', out: '#3b2f55', ow: 11 }); text(c, K.nm, 269, h * .24 + h * .19, K.nm.length > 8 ? 17.5 : 20, INK, { max: 180 }); text(c, K.habit, 269, h * .24 + h * .36, 13.5, '#c8321f'); c.restore(); }
+    else text(c, K.nm, rx - 3, h - 15, 13, INK, { align: 'right', out: '#fffdf4', ow: 5 });
+  }
+  if (m === 'wait') chip(c, `通話中　無言 ${G.quiet.toFixed(1)}秒`, rx, 8, '#2f9d58', 1); if (m === 'close' || m === 'intro') chip(c, '通話中', rx, 8, '#2f9d58', 1); if (m === 'butt') chip(c, u < .72 ? '通話中' : `通話中　追加の用件 ${G.items.length}件目`, rx, 8, '#2f9d58', 1); if (m === 'cut') chip(c, u < .9 ? '切れました' : `切れてから ${u.toFixed(1)}秒`, rx, 8, '#c8321f', (t * 2) % 1 < .6); if (m === 'rude') chip(c, 'まだ通話中', rx, 8, '#c8321f', 1); if (m === 'party' && G.end === 'B') chip(c, `切れてから ${YEARS}年`, rx, 8, '#c8321f', 1);
+  c.restore(); rr(c, PX, y, PW, h, 9); ink(c, 4.4);
+}
+function web(c, x, y, k) { if (k <= 0) return; c.save(); c.globalAlpha = .75 * Math.min(1, k * 1.6); const R = 30 + 70 * k; for (const a of [0, .4, .8, 1.2, 1.57]) line(c, [x, y, x + Math.cos(a) * R, y + Math.sin(a) * R], 1.3, '#cfcadb'); for (let r = 16; r < R; r += 17) { c.beginPath(); [0, .4, .8, 1.2, 1.57].forEach((a, i) => { const X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r; if (!i) c.moveTo(X, Y); else { const b = a - .2; c.quadraticCurveTo(x + Math.cos(b) * r * .86, y + Math.sin(b) * r * .86, X, Y); } }); ink(c, 1.1, '#cfcadb'); } c.restore(); }
+
+function drawOffice(c, P, p) {
+  later = []; officeBack(c, P); if (P >= 7 || (G.mode === 'cut' && P > 4.4)) { /* 積もるもの */ }
+  figure(c, meLook(P), p); officeFront(c, P, { lamp: G.mode === 'cut' || (G.mode === 'party' && G.t > 2.1 && G.t < 3), down: p.down, bounce: G.mode === 'party' && G.t > 2.1 && G.t < 3 ? Math.sin(clock.t * 60) * 2.4 : 0 });
+  if (p.ph) { const s = p.s, g = grip(35, -146, 1, p.ph.k); cord(c, p.x + g.x * s - 15 + (p.ph.dx || 0) * s, p.y + (g.y + 30) * s + (p.ph.dy || 0) * s, 288, LY.dy - 4); } else cord(c, 262, LY.dy - 13, 262, LY.dy + 12);
+  if ((G.mode === 'cut' || G.end === 'B') && P > 4.2 && p.ph) { c.save(); c.translate(p.x + 38 * p.s, p.y - 182 * p.s); web(c, 0, 0, inv(4.2, 6.4, P) * .55); c.restore(); }
+  const d = keyed(DARK, P); if (d > .01) rect(c, 0, LY.oy - 14, W, view.H, `rgba(14,18,48,${d})`); lightBeam(c, P); const mine = G.mode === 'butt' || G.mode === 'close' || G.mode === 'rude'; for (const b of later) if (!(mine && b[1] < 195)) bubble(c, b[0], b[1], b[2], b[3], b[4], { size: b[5] });
+}
+function draw(c) {
+  const H = view.H, m = G.mode, k = view.k, u = G.t, P = G.P; c.setTransform(k, 0, 0, k, 0, 0); c.globalAlpha = 1; c.lineCap = c.lineJoin = 'round'; const q = CALM ? 0 : G.shake * G.shake * 9; if (q > .1) c.translate(Math.sin(clock.t * 91) * q, Math.cos(clock.t * 83) * q);
+  rect(c, -12, -12, W + 24, H + 24, '#3b2f55'); for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) { oval(c, 22 + i * 44 + (j ? 22 : 0), 16 + j * 34, 3); fill(c, 'rgba(255,255,255,.07)'); }
+  const p = mePose(); drawOffice(c, P, p); line(c, [-10, LY.oy - 14, W + 10, LY.oy - 14], 3.4);
+  if (m === 'cut' && u > 1.4 && P < 7) { const a = .5 + .5 * Math.sin(clock.t * 9); text(c, '▶▶', 356, LY.oy + 48, 17, `rgba(200,50,31,${a})`, { out: '#fffdf4', ow: 4 }); }
+  const hy = myHead(), hx = LY.mx; if (m === 'close' && u > .34) bubble(c, '失礼いたします', 92, hy - 34 * LY.s, hx - 34 * LY.s, hy + 6, { size: 16, pop: inv(.34, .46, u) }); if (m === 'butt' && u > .95 && u < 1.75) bubble(c, 'は、はい', 84, hy - 30 * LY.s, hx - 34 * LY.s, hy + 6, { size: 16, pop: inv(.95, 1.05, u) });
+  if ((m === 'down' || m === 'rude') && u > .2 && u < .85) text(c, 'ガチャ', 316, LY.dy - 52, 27, '#fff', { out: INK, ow: 8, rot: -.1, sx: easeBack((u - .2) / .14), sy: easeBack((u - .2) / .14) });
+  if (m === 'party') { if (G.end === 'B') { if (u > 1.6 && u < 3.1) bubble(c, '先輩、その電話……', 278, hy - 42 * LY.s, 342, LY.dy - 112, { size: 15, pop: inv(1.6, 1.75, u) }); if (u > 3.1) bubble(c, 'もう、切れてます', 278, hy - 42 * LY.s, 342, LY.dy - 112, { size: 17, pop: inv(3.1, 3.25, u) }); } else if (u > 2.1 && u < 3.05) text(c, 'プルルルル', 292, LY.dy - 62, 25, '#fff', { out: '#c8321f', ow: 9, rot: -.08 + Math.sin(clock.t * 50) * .03 }); }
+  drawBits(c); if (!G.demo && m !== 'title') drawPanel(c);
+  if (m === 'rude') { const a = .7 * Math.min(1, u * 8), g = c.createRadialGradient(195, LY.oy + 160, 120, 195, LY.oy + 160, 470); g.addColorStop(0, 'rgba(120,16,10,0)'); g.addColorStop(1, `rgba(120,16,10,${a})`); c.fillStyle = g; c.fillRect(-12, LY.oy - 14, W + 24, H); }
+  if (G.demo) { const g = c.createLinearGradient(0, H * .62, 0, H); g.addColorStop(0, 'rgba(24,16,30,0)'); g.addColorStop(1, 'rgba(24,16,30,.72)'); c.fillStyle = g; c.fillRect(0, H * .56, W, H * .5); }
+}
+/* 結果と通話記録の小さな絵。時間帯 i のようす */
+const SHOT = [.18, 1.5, 2.5, 3.24, 4.75, 5.62, 6.62, 7];
+function thumbEra(cvs, i, big) {
+  const g = cvs.getContext('2d'), w = cvs.width, h = cvs.height, keep = Object.assign({}, LY), V = view.H, t0 = clock.t, P = SHOT[i]; Object.assign(LY, { oy: 14, dy: 300, s: 1.26 }); view.H = 400; clock.t = 2.2 + i; const z = w / W; g.save(); g.lineCap = g.lineJoin = 'round'; g.scale(z, z); g.translate(0, -(big ? 14 : 20)); later = [];
+  officeBack(g, P); figure(g, meLook(P), { x: LY.mx, y: LY.dy + 84 * LY.s, s: LY.s, bust: 1, arms: 'desk', sash: P >= 7, ph: { m: 1, k: 0 }, e: { eye: P > 3 && P < 6 ? 'glare' : 'dot', mouth: P > 2 ? 'wavy' : 'flat', sweat: P > 1, t: .4 } }); officeFront(g, P); cord(g, LY.mx + 34 * LY.s, LY.dy - 66 * LY.s, 288, LY.dy - 4); const d = keyed(DARK, P); if (d > .01) rect(g, 0, 0, W, 400, `rgba(14,18,48,${d * .55})`); lightBeam(g, P); g.restore(); Object.assign(LY, keep); view.H = V; clock.t = t0; later = [];
+}
+
+/* ============================================================
+   ゲームの進行
+   intro（次の相手）→ close（失礼いたします）→ wait（無言）
+     → butt（「あ、そういえば」。押すと無礼）→ close … をくり返し
+     → cut（相手が切った。ここで押す）→ down（受話器を置く）→ intro …
+   先に押すと rude。時間は無言のあいだに進み、定年の日まで来ると party。どちらも result へ
+   ============================================================ */
+const G = { mode: 'title', t: 0, k: 0, P: 0, P1: 0, plan: [], seg: 0, quiet: 0, rate: 0, fake: '', ft: 0, fi: 0, bye: '', j: '', end: '', shake: 0, demo: false, fresh: true, run: null };
+const playing = { intro: 1, close: 1, wait: 1, butt: 1, cut: 1, down: 1, rude: 1, party: 1 };
+const live = () => !G.demo && !!playing[G.mode];
+const still = () => G.mode === 'result' && G.t > .8;
+
+function setMode(m) { G.mode = m; G.t = 0; const k = G.demo ? 'title' : m === 'result' ? m : 'play'; if (stage.dataset.mode !== k) stage.dataset.mode = k; stage.dataset.st = m; }
+function clean() { Object.assign(G, { k: 0, P: 0, P1: 0, plan: [], seg: 0, quiet: 0, rate: 0, fake: '', ft: 0, fi: 0, was: '', wasAt: -9, bye: '', j: '', end: '', shake: 0, fresh: true, n: 0, fast: 0, wait: 0, waitMin: 0, reach: 0, perf: 0, items: [], isNew: false, why: '', late: 0, pardon: false, free: false, redo: 0, took: false, cutAt: 0, busy: 0, said: false, target: 1 }); bits = []; }
+function toTitle() { clean(); G.demo = true; UI.clear(); setMode('title'); UI.title(); dirty = true; }
+function startRun() { clean(); G.demo = false; save.plays++; save.times[0] = 1; persist(); notify('start', { game: 'denwa' }); UI.clear(); nextCall(0); UI.hud(); UI.cap(save.plays <= 3 ? '用件は終わった。あとは、切るだけ。' : 'また、切るだけの電話が来た。', 1.9); S.ring(1); }
+
+const between = ([a, b]) => a + Math.floor(rnd(b - a + 1));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd(i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+/* 無言の筋書き。何秒だまるか、途中でまぎらわしい音がするか、最後に割り込むか切れるか */
+function makePlan(k) {
+  const K = CALLS[k], first = save.plays === 1 && k === 0, n = first ? 2 : between(K.segs), ids = shuffle([0, 1, 2]), segs = [], used = Math.random();
+  for (let i = 0; i < n; i++) {
+    let dur = first ? [2, 2.4][i] : rnd(...K.dur), at = rnd(.55, .95); const fakes = [], m = first ? 0 : between(K.n);
+    for (let j = 0; j < m; j++) { const kind = K.fakes[Math.floor((used * 7 + i + j) % K.fakes.length)], d = FAKE[kind].dur; fakes.push({ at, k: kind }); at += d + rnd(.3, .8); }
+    if (m) dur = Math.max(dur, at + rnd(0, .5)); segs.push({ dur, fakes, item: ids[i % 3], end: i < n - 1 ? 'butt' : 'cut' });
+  }
+  return segs;
+}
+function nextCall(k) { G.k = k; G.plan = makePlan(k); G.seg = 0; G.fake = ''; G.target = Math.min(7, Math.max(k + 1 + G.late, G.P + .6)); UI.off(); setMode('intro'); if (k) { S.ring(1); S.voice(CALLS[k].v, 4, .1); } UI.hud(); }
+function toClose() { const K = CALLS[G.k]; G.bye = K.bye[Math.min(K.bye.length - 1, G.seg)]; G.said = false; setMode('close'); S.voice(K.v, 6); }
+function toWait() { const left = G.plan.slice(G.seg).reduce((a, s) => a + s.dur, 0); G.quiet = 0; G.P1 = G.P; G.fi = 0; G.fake = ''; G.rate = Math.max(.012, (G.target - .03 * (G.target < 7) - G.P) / left); setMode('wait'); if (save.calls === 0 && G.seg === 0) UI.tip('まだ。相手が切るのを待つ', 'hold'); }
+function addP(d) { const a = Math.floor(G.P); G.P = Math.min(7, G.P + d); const b = Math.floor(G.P + 1e-9); if (b > a) era(b); }
+function era(i) {                                 // 次の時間帯へ
+  G.reach = Math.max(G.reach, i); if (!save.times[i]) { save.times[i] = 1; persist(); } if (ERAS[i].cap) UI.cap(ERAS[i].cap, 1.7); S.era(i); UI.hud(); if (i === 7) { S.party(); for (const x of [60, 330]) puff('conf', x, LY.oy + 40, 26, { v0: 40, v1: 190, life: 2.4 }); }
+}
+function endQuiet() { G.wait = Math.max(G.wait, G.quiet); G.waitMin = Math.max(G.waitMin, minutesAt(G.P) - minutesAt(G.P1)); }
+
+function tap(at) {
+  const m = G.mode; if (G.demo) return; if (m === 'cut') return hang(at); if (m === 'wait' || m === 'butt') return tooSoon(); if (m === 'party' && G.t > (G.end === 'A' ? 6 : 6.2)) finish();
+}
+function keyTap(at) { if (!$('#book').hidden) return UI.book(false); if (G.demo) return $('#start').click(); if (G.mode === 'result') { if (G.t > .7) $('#again').click(); return; } tap(at); }
+function hang(at) {                               // 相手のあとに切った
+  const s = Math.max(0, at - G.cutAt), j = s < EDGE.yama ? 'yama' : s <= EDGE.perfect ? 'perfect' : s <= EDGE.good ? 'good' : s <= EDGE.close ? 'close' : 'awk'; G.j = j; G.sec = s; G.quiet = Math.max(G.quiet, G.q0 + s); endQuiet(); G.n++; save.calls++; if (j === 'perfect') G.perf++; if (j === 'awk') G.late += Math.max(.35, G.P - G.pcut + .2);
+  const ms = Math.round(s * 1000), best = j !== 'yama' && save.fast > 0 && ms < save.fast; if (j !== 'yama') { G.fast = G.fast ? Math.min(G.fast, ms) : ms; save.fast = save.fast ? Math.min(save.fast, ms) : ms; } persist();
+  S.hang(); S[{ yama: 'good', perfect: 'perfect', good: 'good', close: 'close', awk: 'awk' }[j]](); buzz(j === 'perfect' ? [12, 30, 12] : 18); UI.verdict(j, s, best); if (j === 'perfect') puff('star', 195, LY.py + LY.ph * .4, 9, { v0: 60, v1: 200, life: .8 });
+  if (G.P >= 6.999) party('A'); else setMode('down');
+}
+function tooSoon() {                              // 相手より先に切った
+  endQuiet(); const f = G.fake || (clock.t - G.wasAt < .4 ? G.was : ''), K = CALLS[G.k]; G.cause = G.mode === 'butt' ? 'butt' : f || 'none'; G.why = G.mode === 'butt' ? `「${K.items[G.plan[G.seg].item][0].replace('……', '')}」の途中だった` : f ? FAKE[f].why : '相手は、まだ切っていなかった'; G.redo = G.mode === 'butt' && G.took ? 1 : 0; G.free = save.plays === 1 && !save.calls && !G.pardon; if (G.free) G.pardon = true; else G.end = 'R'; G.shake = 1; S.hang(); S.rude(); buzz([60, 40, 160]); UI.verdict('rude'); setMode('rude');
+}
+function party(end) { G.end = end; G.fake = ''; if (end === 'B') { endQuiet(); G.why = `相手は、${YEARS}年前に切っていた`; UI.off(); } else G.why = 'そして、また電話が鳴った'; setMode('party'); G.told = 0; }
+function finish() {
+  if (G.mode === 'result') return; const r = G.run = { end: G.end, k: G.k, n: G.n, P: G.P, reach: G.reach, fast: G.fast, wait: G.wait, waitMin: G.waitMin, items: G.items.slice(), perf: G.perf, clear: G.n >= CALLS.length, why: G.why, who: CALLS[G.k].nm.replace(/（.*）/, '') };
+  r.bestWait = save.wait > 0 && r.wait > save.wait + .05; save.wait = Math.max(save.wait, r.wait); save.waitMin = Math.max(save.waitMin, r.waitMin); save.reach = Math.max(save.reach, r.reach); r.title = TITLES.find(t => t.ok(r)); r.newTitle = !save.titles[r.title.id]; for (const t of TITLES) if (t.ok(r)) save.titles[t.id] = 1; persist(); UI.clear(); setMode('result'); UI.result(r);
+  notify('result', { game: 'denwa', reach: ERAS[r.reach].name, calls: r.n, fast: r.fast, wait: +r.wait.toFixed(1), items: r.items.length, title: r.title.name });
+}
+/* 離れているあいだは止まる。戻ったら、同じ相手の「失礼いたします」からやり直す（切れた直後だった場合も） */
+function interrupt() { const m = G.mode; if (m === 'wait' || m === 'butt' || (m === 'cut' && G.t < 3 && G.P < 6.999)) { if (m === 'butt' && G.took) G.seg++; UI.off(); G.fake = ''; toClose(); } }
+
+function step(dt) {
+  G.t += dt; G.shake = Math.max(0, G.shake - dt * 2.6); stepBits(dt); UI.tick();
+  if (G.demo) { if (G.P < 7) G.P = Math.min(7, G.P + dt * .4); else { G.hold = (G.hold || 0) + dt; if (G.hold > 2.8) { G.hold = 0; G.P = 0; } } return; }
+  switch (G.mode) {
+    case 'intro': addP(dt * .012); if (G.t > (save.plays > 3 ? 1 : G.k ? 1.25 : 1.35)) { G.fresh = false; toClose(); } break;
+    case 'close': addP(dt * .012); if (!G.said && G.t > .36) { G.said = true; S.bye(); } if (G.t > .92) toWait(); break;
+    case 'wait': stepWait(dt); break;
+    case 'butt': { addP(dt * .01); const I = G.plan[G.seg]; if (!G.took && G.t > .72) { G.took = true; const id = CALLS[G.k].id + I.item; G.items.push(id); G.isNew = !save.items[id]; save.items[id] = (save.items[id] || 0) + 1; persist(); S.item(); S.voice(CALLS[G.k].v, 7); } if (G.t > 2.15) { G.seg++; UI.off(); toClose(); } break; }
+    case 'cut': stepCut(dt); break;
+    case 'down': { const to = Math.min(6.98, Math.max(G.P, G.k + 1 + G.late)), end = G.j === 'awk' ? 1.75 : save.plays > 3 ? 1.12 : 1.3; if (G.t > .35) addP(Math.max(0, to - G.P) * Math.min(1, dt * 7) + (to > G.P ? .0005 : 0)); if (G.t > end) nextCall(Math.min(CALLS.length - 1, G.k + 1)); break; }
+    case 'rude': if (G.t > 1.9) { if (!G.free) return finish(); G.free = false; G.seg += G.redo; UI.off(); UI.cap('かけ直して、もう一度', 1.6); toClose(); } break;   // 初めての一回目だけは、やり直せる
+    case 'party': stepParty(); break;
+  }
+}
+function stepWait(dt) {
+  const S0 = G.plan[G.seg]; G.quiet += dt; addP(dt * G.rate); if (G.fake) { G.ft += dt; if (G.ft >= FAKE[G.fake].dur) { G.was = G.fake; G.wasAt = clock.t; G.fake = ''; G.fi++; } } const f = S0.fakes[G.fi]; if (!G.fake && f && G.quiet >= f.at) { G.fake = f.k; G.ft = 0; S[f.k](); }
+  if (G.quiet >= S0.dur || G.P >= 6.9995) { G.fake = ''; if (S0.end === 'butt' && G.P < 6.9995) { endQuiet(); G.took = false; setMode('butt'); S.butt(); buzz(25); if (save.plays === 1 && !G.items.length) UI.tip('割り込み。まだ切らない', 'hold'); else UI.off(); } else { if (G.target >= 7 && G.P < 7) addP(1); G.q0 = G.quiet; G.pcut = G.P; G.busy = .9; setMode('cut'); G.cutAt = clock.t; S.cut(); buzz(30); if (save.calls === 0) UI.tip('切れた！　いますぐタップ', 'now'); else UI.off(); } }
+}
+function stepCut(dt) {
+  G.quiet += dt; if (G.t > G.busy) { G.busy += 1; S.busy(Math.max(.03, .16 - G.t * .008)); } if (G.P < 7) { addP(Math.min(.42, .1 + .055 * Math.max(0, G.t - .6)) * dt); if (G.t > 2.2 && G.t - dt <= 2.2) UI.off(); if (G.P >= 7) party('B'); } else if (G.t > 6) party('B');
+}
+function stepParty() {
+  const T = G.end === 'A' ? [[.05, () => UI.cap(`${YEARS}年目に、やっと切れた`, 1.9)], [2.1, () => { UI.off(); S.ring(1); }], [3.3, () => S.butt()], [4.5, () => { S.voice(CALLS[G.k].v, 7); G.shake = .6; }]] : [[.05, () => UI.cap(`${YEARS}年間、おつかれさまでした`, 1.5)], [1.6, () => S.voice(260, 6)], [3.1, () => { S.voice(240, 5); G.shake = .4; }], [4.6, () => { UI.cap(`相手は、${YEARS}年前に切っていた。`, 9, 'big'); S.stamp(); G.shake = .9; }]];
+  while (G.told < T.length && G.t > T[G.told][0]) T[G.told++][1](); if (Math.floor(G.t / .5) !== Math.floor((G.t - 1 / 60) / .5) && G.t < 6) puff('conf', rnd(30, 360), LY.oy + 10, 5, { v0: 10, v1: 60, life: 2.2 }); if (G.t > (G.end === 'A' ? 8 : 8.4)) finish();
+}
+
+/* ============================================================
+   文字まわり（判定・結果・通話記録）
+   ============================================================ */
+const esc = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+const on = (sel, html, cls = '') => { const e = $(sel); e.innerHTML = html; e.className = ''; void e.offsetWidth; e.className = ('on ' + cls).trim(); };
+const off = sel => { $(sel).className = ''; };
+const secText = ms => (ms / 1000).toFixed(2);
+const UI = {
+  capEnd: 0, tm: '',
+  clear() { for (const s of ['#cap', '#tip', '#verdict']) off(s); UI.capEnd = 0; $('#paper').innerHTML = ''; },
+  off() { off('#tip'); off('#verdict'); },
+  title() { const n = Object.keys(save.times).length; $('#rec').textContent = save.plays ? `通話記録を見る（時間帯 ${n}/${ERAS.length}）` : '通話記録を見る'; UI.sound(); },
+  sound() { $('#snd').classList.toggle('mute', !save.sound); $('#snd').setAttribute('aria-label', save.sound ? '音を消す' : '音を出す'); },
+  hud() { const i = Math.min(7, Math.floor(G.P + 1e-9)); $('#board').innerHTML = `<b id="tm"></b><div><span>${ERAS[i].name}</span><ol>${ERAS.map((e, k) => `<li class="${k === i ? 'me' : k < i ? 'in' : ''}"></li>`).join('')}</ol></div><em>${G.k + 1}<small>人目</small></em>`; UI.tm = ''; UI.tick(); },
+  tick() { if (UI.capEnd && clock.t > UI.capEnd) { UI.capEnd = 0; off('#cap'); } if (G.demo || !playing[G.mode]) return; const s = clockText(G.P); if (s !== UI.tm) { UI.tm = s; const e = $('#tm'); if (e) { e.textContent = s; e.className = /月/.test(s) ? 'l' : ''; } } },
+  cap(s, sec, cls = '') { if ($('#tip').classList.contains('on')) return; on('#cap', `<b>${esc(s)}</b>`, cls); UI.capEnd = clock.t + sec; },
+  tip(s, cls) { off('#verdict'); off('#cap'); UI.capEnd = 0; on('#tip', `<b>${esc(s)}</b>`, cls); },
+  verdict(j, s, best) { off('#tip'); const L = LABEL[j]; on('#verdict', `<b data-t="${L}">${L}</b>` + (j === 'rude' ? `<span>${esc(G.why)}${G.free ? '<em>いまのは練習</em>' : ''}</span>` : `<span>相手が切ってから<strong>${s < 10 ? s.toFixed(2) : s.toFixed(1)}</strong>秒${best ? '<em>最速更新</em>' : j === 'yama' ? '<em>記録外</em>' : j === 'awk' ? '<em>時間が飛ぶ</em>' : ''}</span>`), j); },
+  text: '',
+  result(r) {
+    const T = r.title, E = ERAS[r.reach], fast = r.fast ? secText(r.fast) + '秒' : 'なし', head = r.end === 'R' ? `${r.who}に、無礼` : r.end === 'A' ? `${YEARS}年目の、失礼いたします` : '受話器を、持ちつづけた', when = clockText(r.P);
+    UI.text = `『失礼いたします、が終わらない』\n到達した時間帯：${E.name}（${when}）／${r.n}人と電話を切った\n最速で切れた ${fast}／最長の無言 ${r.wait.toFixed(1)}秒（体感 ${spanText(r.waitMin)}）\n受け止めた追加の用件 ${r.items.length}件\n称号「${T.name}」\n${r.end === 'R' ? `${r.who}に無礼：${r.why}。` : r.end === 'A' ? '切った直後に、また電話が鳴った。' : '相手は、○○年前に切っていた。'}`;
+    $('#paper').innerHTML = `<div class="why"><b>${head}</b><span>${esc(r.why)}</span></div>
+      <section class="mine"><header><small>伝言メモ</small><u>${esc(when)}</u>${r.newTitle ? '<i class="new">新しい称号</i>' : ''}</header>
+        <div class="pic"><canvas id="shot" width="780" height="500"></canvas><p><small>到達した時間帯</small>${E.name}</p></div>
+        <h2 class="${T.name.length > 7 ? 'l' : ''}"><small>称号</small>${T.name}</h2>
+        <dl><div><dt>最速で切れた</dt><dd class="${r.fast && r.fast === save.fast ? 'r' : ''}">${r.fast ? secText(r.fast) : '―'}<small>${r.fast ? '秒' : ''}</small></dd><dd class="n">記録 ${save.fast ? secText(save.fast) + '秒' : 'なし'}</dd></div><div><dt>最長の無言</dt><dd class="${r.bestWait ? 'r' : ''}">${r.wait.toFixed(1)}<small>秒</small></dd><dd class="n">体感 ${spanText(r.waitMin)}</dd></div><div><dt>追加の用件</dt><dd>${r.items.length}<small>件</small></dd><dd class="n">${r.n}人と切れた</dd></div></dl></section>
+      <div class="acts"><button class="main" id="again">もう一度、受話器を取る</button><div class="row"><button id="copy">結果をコピー</button><button id="toBook">通話記録</button><button id="home">タイトル</button></div></div><textarea id="fallback" readonly hidden></textarea>`;
+    thumbEra($('#shot'), r.reach, true); $('#paper').scrollTop = 0; S.stamp(); if (r.newTitle) S.unlock();
+    $('#again').onclick = () => { if (G.t < .35) return; Au.init(); notify('retry', { game: 'denwa' }); startRun(); };
+    $('#copy').onclick = e => { S.tap(); copyText(UI.text, e.currentTarget, $('#fallback')); };
+    $('#toBook').onclick = () => { S.tap(); UI.book(true); }; $('#home').onclick = () => { S.tap(); toTitle(); };
+  },
+  book(open) {
+    const b = $('#book'); if (!open) { b.hidden = true; b.innerHTML = ''; dirty = true; if (G.demo) UI.title(); return; }
+    const n = Object.keys(save.times).length, m = ITEMS.filter(i => save.items[i.id]).length; b.hidden = false;
+    b.innerHTML = `<div class="scroll"><header><h2>通話記録</h2><button id="shut">閉じる</button></header>
+      <dl class="rec"><div><dt>最速で切れた</dt><dd>${save.fast ? secText(save.fast) : '―'}<small>${save.fast ? '秒' : ''}</small></dd></div><div><dt>最長で待った</dt><dd>${save.wait ? save.wait.toFixed(1) : '―'}<small>${save.wait ? '秒' : ''}</small></dd><dd class="n">${save.wait ? '体感 ' + spanText(save.waitMin) : ''}</dd></div></dl>
+      <h3>到達した時間帯<small>${n} / ${ERAS.length}</small></h3><ul class="er">${ERAS.map((e, i) => `<li class="${save.times[i] ? '' : 'no'}">${save.times[i] ? `<canvas width="312" height="200" data-e="${i}"></canvas><b>${e.name}</b>` : '<i>？</i><b>まだ見ぬ時間</b>'}</li>`).join('')}</ul>
+      <h3>追加の用件<small>${m} / ${ITEMS.length}</small></h3>${CALLS.map((K, k) => `<section class="it"><h4>${K.nm}<small>${K.habit}</small></h4><ul>${ITEMS.filter(i => i.call === k).map(i => save.items[i.id] ? `<li><b>「${esc(i.op)}」</b><span>${esc(i.body)}</span></li>` : '<li class="no"><b>「……」</b><span>まだ聞いていない</span></li>').join('')}</ul></section>`).join('')}
+      <h3>称号<small>${Object.keys(save.titles).length} / ${TITLES.length}</small></h3><ul class="tt">${['t1', 't2', 't5', 't3', 't4', 't6'].map(id => TITLES.find(t => t.id === id)).map(t => `<li class="${save.titles[t.id] ? '' : 'no'}"><b>${t.name}</b><span>${t.how}</span></li>`).join('')}</ul>
+      <button id="wipe">記録をすべて消す</button></div>`;
+    b.querySelectorAll('[data-e]').forEach(e => thumbEra(e, +e.dataset.e));
+    $('#shut').onclick = () => { S.tap(); UI.book(false); };
+    $('#wipe').onclick = e => { const w = e.currentTarget; if (!w.classList.contains('sure')) { w.classList.add('sure'); w.textContent = 'もう一度押すと消えます'; return; } save = Object.assign(blankSave(), { sound: save.sound }); persist(); UI.book(true); };
+  }
+};
+$('#start').onclick = () => { Au.init(); S.tap(); startRun(); };
+$('#rec').onclick = () => { Au.init(); S.tap(); UI.book(true); };
+$('#quit').onclick = () => { S.tap(); toTitle(); };
+$('#snd').onclick = () => { Au.toggle(); UI.sound(); S.tap(); };
+function start() { toTitle(); }
+
+/* ============================================================
+   画面サイズ・入力・メインループ
+   ============================================================ */
+const game = $('#game'), stage = $('#stage'), cv = $('#cv'), ctx = cv.getContext('2d');
+let maxDpr = 2.5, dirty = true;
+function resize() {                               // ゲームは #game の箱に合わせる。箱の外（広告枠など）には触らない
+  const box = game.getBoundingClientRect(), vw = Math.max(200, box.width || window.innerWidth || 390), h = Math.max(300, Math.min(box.height || 1e9, window.innerHeight || 1e9));
+  let w = vw; if (vw / h > .66) w = Math.round(h * .6);   // 横長の画面では縦長の舞台を中央に
+  view.w = w; view.h = h; view.dpr = Math.min(window.devicePixelRatio || 1, maxDpr); const u = w / W; view.H = h / u; view.k = u * view.dpr;
+  const pw = Math.round(w * view.dpr), ph = Math.round(h * view.dpr); if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  stage.style.width = w + 'px'; stage.style.height = h + 'px'; stage.style.left = Math.round((vw - w) / 2) + 'px'; stage.style.setProperty('--u', u + 'px'); stage.style.setProperty('--hu', view.H);
+  resized(); dirty = true;
+}
+/* ゲーム内の時計。押した時刻は「画面に出ていた瞬間」からの差で測る */
+const clock = { t: 0, ts: 0 };
+const evTime = e => { const n = performance.now(), t = e && e.timeStamp; return clock.t + clamp(((t > 0 && Math.abs(n - t) < 1000 ? t : n) - clock.ts) / 1000, -.05, .12); };
+const isUi = e => !!(e.target && e.target.closest && e.target.closest('button,a,textarea,.scroll,#paper'));
+const blurUi = () => { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); };
+stage.addEventListener('pointerdown', e => { if (isUi(e) || (e.pointerType === 'mouse' && e.button !== 0)) return; const t = evTime(e); e.preventDefault(); blurUi(); Au.init(); if (away) return back(); tap(t); });
+stage.addEventListener('touchstart', e => { if (!isUi(e)) e.preventDefault(); }, { passive: false });
+stage.addEventListener('touchmove', e => { if (!isUi(e)) e.preventDefault(); }, { passive: false });
+stage.addEventListener('touchend', () => Au.init(), { passive: true });
+stage.addEventListener('contextmenu', e => { if (!(e.target.closest && e.target.closest('textarea'))) e.preventDefault(); });
+stage.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' && e.code !== 'Enter') return; if (e.target.closest && e.target.closest('button,textarea,a') && !live()) return;
+  const t = evTime(e); e.preventDefault(); if (e.repeat) return; blurUi(); Au.init(); if (away) return back(); keyTap(t);
+});
+/* 電話や通知で隠れたら、その回はなかったことにして、戻ってくるまで止まって待つ */
+let away = false;
+const leave = () => { if (away || !live()) return; interrupt(); away = true; stage.dataset.away = ''; };
+const back = () => { if (!away || document.hidden) return; away = false; delete stage.dataset.away; };
+document.addEventListener('visibilitychange', () => document.hidden ? leave() : back()); window.addEventListener('blur', leave); window.addEventListener('pagehide', leave); window.addEventListener('focus', back); window.addEventListener('pageshow', back);
+window.addEventListener('resize', resize); window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(game);
+
+/* 重い端末では解像度を落とす。落としても速くならないとき（省電力モードなど）は元に戻す */
+const tune = { n: -60, sum: 0, base: 0, keep: 0, state: 'watch' };
+function autoTune(raw) {
+  if (tune.state === 'fixed' || raw > .3) return; if (++tune.n <= 0) return; tune.sum += raw; if (tune.n < 45) return;
+  const avg = tune.sum / tune.n; tune.n = tune.sum = 0;
+  if (tune.state === 'trial') { if (avg > tune.base * .85) { maxDpr = tune.keep; tune.state = 'fixed'; resize(); return; } tune.state = 'watch'; }
+  if (avg > .024 && view.dpr > 1.25) { tune.base = avg; tune.keep = view.dpr; maxDpr = Math.max(1.25, view.dpr - .6); tune.state = 'trial'; resize(); }
+}
+function loop(ts) {
+  requestAnimationFrame(loop); if (document.hidden) return; const raw = clock.ts ? (ts - clock.ts) / 1000 : 0; clock.ts = ts;
+  const dt = clamp(raw, 0, .1); if (!away) { clock.t += dt; step(dt); } if (!still() || dirty) { draw(ctx); dirty = false; } autoTune(raw);
+}
+start(); resize(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
