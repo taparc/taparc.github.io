@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#752f36"><meta name="format-detection" content="telephone=no"><meta name="description" content="返しても返しても、お礼の年賀状が増える。未返信をゼロにする、短い連打ゲーム。"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'"><link rel="icon" href="data:,"><title>年賀状、返し終わらない</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}body{background-color:#752f36;background-image:radial-gradient(circle at 50% 40%,#ffffff20,transparent 61%),repeating-radial-gradient(circle at 50% 100%,transparent 0 6px,#fff1c814 6px 7px,transparent 7px 11px,#fff1c814 11px 12px,transparent 12px 16px,#fff1c814 16px 17px,transparent 17px 24px);background-size:100% 100%,48px 24px;display:grid;place-items:center;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#frame{position:relative;box-shadow:0 0 0 2px #ffe9aa60,0 0 65px #0005;overflow:hidden}
+main{position:absolute;top:0;left:0;width:400px;transform-origin:0 0}
+canvas{width:100%;height:100%;display:block;cursor:pointer}button{position:absolute;background:transparent;border:none;cursor:pointer;padding:0;border-radius:18px;touch-action:none;color:transparent}
+button:focus-visible{outline:3px dashed #175cea;outline-offset:-3px}#manual{position:absolute;bottom:185px;width:340px;left:30px;height:150px;resize:none;font:16px/1.4 sans-serif;user-select:text;-webkit-user-select:text;touch-action:auto;background:#fff8e6;border:3px solid #213044;border-radius:12px;z-index:3}
+[hidden]{display:none!important}
+#status,h1{position:absolute;clip-path:inset(100%);height:1px;overflow:hidden;width:1px;margin:0}
+</style></head><body><div id="frame"><main id="game"><h1>年賀状、返し終わらない</h1><canvas id="art" aria-label="タップで返信。未返信をゼロにしよう。"></canvas><button id="sound" aria-label="消音"></button><button id="go" aria-label="はじめる"></button><button id="copy" aria-label="結果をコピー" hidden></button><button id="book" aria-label="切手帳を見る" hidden></button><button id="hard" aria-label="上級・合図なしに切りかえる" hidden></button><textarea id="manual" readonly hidden aria-label="結果文を選択してコピー"></textarea><div id="status" aria-live="polite"></div></main></div>
+<script>
+'use strict';
+const ID='ny27-nengajo-',GAME='nengajo',GO='返事を書く！',AGAIN='#087c70',FINGERS=true;
+/* ============================================================
+   土台。絵の道具・保存・ボタン・結果コピー・図鑑の開け閉め
+   ============================================================ */
+const $=s=>document.getElementById(s),canvas=$('art'),nameOfGame=document.title,PI=Math.PI,TAU=2*PI,{sin,cos,min,max,abs,round,floor}=Math;
+let c=canvas.getContext('2d',{alpha:false});
+const ink='#202839',iv='#fff6da',red='#e73e31',gold='#ffca41',jade='#147970',blue='#2864ac',white='#fffef1',tone='#ffb47b';
+const still=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);   // 動きを減らす設定の人には、揺れと回転を見せない
+let dtDraw=0,H=800,K=1,now=0,last=0,mode='title',elapsed=0,kick=0,fx=[],result=null,resT=0,lock=0,muted=get('mute')===1,toast='',toastT=0,flair=0,book=false,shake=0,topScale=3;
+/* この端末だけに残す記録。読めない・書けない設定でも遊べる */
+const bag=(()=>{try{return JSON.parse(localStorage.getItem(ID+'bag'))||{}}catch(e){return {}}})();if(!Array.isArray(bag.got))bag.got=[];
+function keep(){try{localStorage.setItem(ID+'bag',JSON.stringify(bag))}catch(e){}}
+function get(k){try{return +localStorage.getItem(ID+k)||0}catch(e){return 0}}
+function save(k,v){try{localStorage.setItem(ID+k,String(v))}catch(e){}}
+/* 始まり・結果・もう一度の合図。このページは合図を出すだけで、どこにも送らない */
+function notify(name,detail){try{document.dispatchEvent(new CustomEvent('manner-game:'+name,{detail:Object.assign({game:GAME},detail)}))}catch(e){}}
+function clamp(x,a=0,b=1){return max(a,min(b,x))}
+function rnd(a,b){return a+Math.random()*(b-a)}
+function pick(a){return a[floor(Math.random()*a.length)]}
+const out3=u=>1-(1-u)**3,inOut=u=>u<.5?4*u*u*u:1-(-2*u+2)**3/2,back=u=>u<=0?0:u>=1?1:1+2.4*(u-1)**3+1.4*(u-1)**2;
+function grp(x,y,r=0,s=1,sy=s){c.save();c.translate(x,y);if(r)c.rotate(r);c.scale(s,sy)}
+function end(){c.restore()}
+function finish(f,s,w){if(f){c.fillStyle=f;c.fill()}if(s&&w){c.strokeStyle=s;c.lineWidth=w;c.stroke()}}
+function oval(x,y,a,b,f,s,w=2,r=0){c.beginPath();c.ellipse(x,y,max(.001,a),max(.001,b),r,0,TAU);finish(f,s,w)}
+function dot(x,y,a,f,s,w){oval(x,y,a,a,f,s,w)}
+function rect(x,y,w,h,f,s,l=2,a=0){c.beginPath();if(a&&c.roundRect)c.roundRect(x,y,w,h,a);else c.rect(x,y,w,h);finish(f,s,l)}
+function poly(p,f,s,w=2){c.beginPath();c.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);if(f)c.closePath();finish(f,s,w)}
+function line(x,y,j,k,s=ink,w=2){poly([x,y,j,k],0,s,w)}
+function q(x,y,a,b,j,k,s=ink,w=2){c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(a,b,j,k);finish(0,s,w)}
+const paths=new Map();
+function path(d,f,s,w=2){if(!paths.has(d))paths.set(d,new Path2D(d));const p=paths.get(d);if(f){c.fillStyle=f;c.fill(p)}if(s&&w){c.strokeStyle=s;c.lineWidth=w;c.stroke(p)}}
+function grad(y,y2,a,b,d){let z=c.createLinearGradient(0,y,0,y2);z.addColorStop(0,a);z.addColorStop(d?.52:1,b);if(d)z.addColorStop(1,d);return z}
+const font='"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Meiryo",sans-serif';
+function text(s,x,y,size,col=ink,maxw=394,stroke=null,l=0,wt=900,align='center'){
+ c.font=wt+' '+size+'px '+font;c.textBaseline='middle';c.textAlign=align;
+ if(stroke){c.lineWidth=l;c.strokeStyle=stroke;c.strokeText(s,x,y,maxw)}
+ c.fillStyle=col;c.fillText(s,x,y,maxw)
+}
+function thick(s,x,y,z,col=ink,w=385){text(s,x,y,z,col,w,col,z*.035)}
+function logo(s,x,y,z,w,col,ang=0){
+ grp(x,y,ang);text(s,1,6,z,ink,w,ink,15);text(s,0,0,z,iv,w,ink,14);text(s,0,0,z,col,w,iv,10);text(s,0,0,z,col,w,col,2.15);end()
+}
+function sunburst(x,y,r,f,angle=0,n=16){grp(x,y,angle);for(let i=0;i<n;i++){poly([0,0,-r*.061,-r,r*.061,-r],f);c.rotate(TAU/n)}end()}
+function star(x,y,r,col=gold,a=0){grp(x,y,a,r);poly([0,-1,.24,-.25,1,0,.24,.25,0,1,-.24,.25,-1,0,-.24,-.25],col);end()}
+function ume(x,y,r,f=red,mid=gold,ang=0){grp(x,y,ang,r/12);for(let i=0;i<5;i++){dot(0,-6.8,5.9,f);c.rotate(TAU/5)}dot(0,0,3.2,mid);for(let i=0;i<5;i++){line(0,-2,0,-6,mid,.86);dot(0,-6,1,mid);c.rotate(TAU/5)}end()}
+function cloud(x,y,s,f){grp(x,y,0,s);rect(-51,-4,93,8,f,0,0,6);rect(-35,-11,56,9,f,0,0,5);rect(-23,2,81,6,f,0,0,5);end()}
+function ribbon(s,y,w=159,col=red){grp(200,y);for(let i of [-1,1]){grp(0,0,0,i,1);poly([w/2-8,-6,w/2+24,-8,w/2+17,4,w/2+23,15,w/2-8,14],'#b33029',ink,2.5);end()}rect(-w/2,-13,w,26,col,ink,2.5,4);star(-w/2+13,0,6,gold);star(w/2-13,0,6,gold);text(s,0,-.5,14,iv,w-40);end()}
+function box(x,y,w,h,f=iv,rad=14){rect(x+1,y+4,w,h,ink,ink,3,rad);rect(x,y,w,h,f,ink,3,rad)}
+function bubble(s,x,y,w=196,a=0){grp(x,y,a);rect(-w/2,-18,w,36,white,ink,2.8,17);poly([-13,16,-16,28,0,16],white);poly([-13,17,-16,28,0,17],0,ink,2.5);thick(s,0,-1,16.5,ink,w-17);end()}
+/* 動きの少ない絵は別の紙に描いておき、1秒に fps 回だけ描き直して貼る。id が変わったらすぐ描き直す */
+const sheets={};
+function sheet(k,id,fps,fn,clear=false){
+ let a=sheets[k];if(!a){const e=document.createElement('canvas');a=sheets[k]={e,c:e.getContext('2d',{alpha:clear}),t:0}}
+ id+='|'+canvas.width+'x'+canvas.height;if(a.id!==id||fps&&(now-a.t>=1/fps||now<a.t)){
+  if(a.e.width!==canvas.width||a.e.height!==canvas.height){a.e.width=canvas.width;a.e.height=canvas.height}else if(clear){a.c.setTransform(1,0,0,1,0,0);a.c.clearRect(0,0,a.e.width,a.e.height)}
+  a.id=id;a.t=now;const m=c;c=a.c;c.setTransform(canvas.width/400,0,0,canvas.height/H,0,0);c.lineCap=c.lineJoin='round';try{fn()}finally{c=m}}
+ c.drawImage(a.e,0,0,400,H)
+}
+/* もくもく。ぶつかった・すべった・消えたときの土けむり */
+function puff(x,y,r,f=iv,a=0){grp(x,y,a);for(const [i,j,k] of [[-.62,.1,.5],[.6,.12,.48],[-.2,-.3,.58],[.3,-.24,.5],[0,.2,.62]])dot(i*r,j*r,k*r,f,ink,2.6);for(const [i,j,k] of [[-.62,.1,.43],[.6,.12,.41],[-.2,-.3,.51],[.3,-.24,.43],[0,.2,.55]])dot(i*r,j*r,k*r,f);end()}
+/* まるい窓。窓の中だけに描く */
+function hole(x,y,r,fn,w=7){if(r<=1)return;c.save();c.beginPath();c.arc(x,y,r,0,TAU);c.clip();fn();c.restore();dot(x,y,r,null,ink,w+4);dot(x,y,r,null,iv,w-2)}
+function spark(x,y,n=12,kind=0){
+ for(let i=0;i<n;i++){let l=rnd(.35,.78);fx.push({x,y,vx:rnd(-142,142),vy:rnd(-240,-75),life:l,t:l,a:rnd(-2,2),s:rnd(3,7),f:pick([gold,'#f85545',white,'#24b391']),kind})}
+}
+function confetti(n=56){for(let i=0;i<n;i++)fx.push({x:rnd(0,400),y:rnd(-350,0),vx:rnd(-50,50),vy:rnd(20,150),life:2,t:2,a:rnd(0,5),s:rnd(2.8,6),f:pick([gold,red,'#fff3b7','#30b9ac']),kind:1})}
+function particles(dt){
+ for(let p of fx){p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.kind===1?175:p.kind===3?120:490)*dt;p.a+=dt*(p.kind===3?p.w:5);if(p.kind===3)continue;grp(p.x,p.y,p.a);c.globalAlpha=clamp(4*p.t);
+  if(p.kind===2)oval(0,0,p.s,p.s*1.3,p.f,ink,1.6);else if(p.kind)rect(-p.s,-p.s/2,p.s*2,p.s,p.f);else star(0,0,p.s,p.f);end()}
+ fx=fx.filter(p=>p.t>0)
+}
+/* ---- 画面の大きさとボタン。ボタンは透明で、絵の上にぴったり重ねる ---- */
+function pos(id,x,y,w,h){let b=$(id);b.hidden=false;Object.assign(b.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})}
+const hide=(...a)=>a.forEach(k=>{$(k).hidden=true});
+function layout(){
+ const s=getComputedStyle(document.body),w=document.documentElement.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),h=document.documentElement.clientHeight-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom);
+ K=min(w/400,h/668,1.48);H=clamp(h/K,668,936);let scale=min(topScale,max(1.5,(devicePixelRatio||1)*K));
+ Object.assign($('frame').style,{width:400*K+'px',height:H*K+'px'});$('game').style.transform='scale('+K+')';$('game').style.height=H+'px';canvas.width=round(400*scale);canvas.height=round(H*scale);c.setTransform(canvas.width/400,0,0,canvas.height/H,0,0);c.lineCap=c.lineJoin='round';controls()
+}
+function controls(){
+ pos('sound',341,4,56,56);$('sound').setAttribute('aria-label',muted?'音を出す':'消音');$('sound').setAttribute('aria-pressed',String(muted));hide('copy','book','hard');
+ if(book){pos('go',70,H-68,260,60);hide('sound');label('go','とじる');return}
+ if(mode==='result'){pos('go',27,H-166,346,68);label('go','もう一度');row().forEach(b=>pos(b.id,b.x,H-88,b.w,60))}
+ else{pos('go',20,H-129,360,82);label('go',mode==='title'?'はじめる':GO);if(mode==='title'){if(bag.got.length)pos('book',3,4,56,56);titleControls()}}
+}
+const label=(id,s)=>$(id).setAttribute('aria-label',s);
+function soundIcon(){
+ grp(369,32);dot(0,2,20,ink);dot(0,0,20,iv,ink,2.4);poly([-12,-4,-7,-4,-1,-10,-1,10,-7,4,-12,4],ink,ink,1.4);
+ if(!muted){q(4,-5,9,0,4,5,ink,2.5);q(8,-9,17,0,8,9,ink,2.5)}else{line(4,-5,12,5,red,3.2);line(4,5,12,-5,red,3.2)}end();
+ if(mode==='title'&&bag.got.length){grp(31,32);dot(0,2,20,ink);dot(0,0,20,iv,ink,2.4);bookIcon(0,0);end()}
+}
+function btn(label,y,color=red,side=''){
+ let down=mode!='result'&&kick>.58?5:0;let x=28,w=344,h=66;
+ grp(x,y+down);rect(0,7-down,w,h,ink,ink,3,18);rect(0,0,w,h,color,ink,3.5,18);line(19,6,w-19,6,'#ffffff66',2.4);
+ let fg=color===iv||color===gold?ink:white;
+ if(side){text(side,w/2,16,13,fg,280);thick(label,w/2,42,label.length>9?24.5:27,fg,246)}
+ else thick(label,w/2,h/2-1,25,fg,269);
+ for(let a of [1,-1]){grp(172,33,0,a,1);poly([140,-7,147,0,140,7],0,fg,3.4);end()}
+ end()
+}
+/* 結果画面の下に並ぶ小さなボタン */
+function mini(b,y){grp(b.x,y);rect(0,5,b.w,52,ink,ink,3,16);rect(0,0,b.w,52,b.f||iv,ink,3.2,16);const fg=b.f&&b.f!==gold?white:ink;if(b.sub){text(b.sub,b.w/2,14,11.5,fg,b.w-12);thick(b.t,b.w/2,33,16.5,fg,b.w-14)}else{rect(19,19,11,14,0,fg,2,2);rect(15,15,11,14,b.f||iv,fg,2,2);thick(b.t,b.w/2+11,25,17,fg,b.w-48)}end()}
+/* ---- 結果 ---- */
+function finishGame(info){
+ mode='result';result=info;resT=0;lock=performance.now()+480;const fresh=info.titles.filter(i=>!bag.got.includes(i));info.fresh=fresh;info.rank=TITLES[info.titles[0]];bag.got.push(...fresh);keep();controls();
+ if(info.good)confetti();S.result(info);$('status').textContent=report();notify('result',info.log)
+}
+function resultBoard(){
+ const a=result,y=H-465+(still?0:26*(1-out3(clamp(resT/.24))));
+ box(18,y,364,276,'#fff7df',18);rect(27,y+9,346,258,null,'#dbac54',1.5,11);
+ ribbon('お 正 月 の 結 果',y+7,170,a.good?jade:red);
+ thick(a.head,a.head.length>8?186:196,y+45,a.head.length>9?25:28,a.good?jade:'#be3428',240);
+ text(a.grade,200,y+75,15.5,ink,322);
+ line(43,y+93,357,y+93,'#c49858',1.6);
+ for(let i=0;i<3;i++){let x=82+118*i;text(a.rows[i][0],x,y+109,12.5,'#74503a',108);thick(a.rows[i][1],x,y+134,a.rows[i][1].length>5?20:23,a.rows[i][3]?'#d3342a':ink,109);text(a.rows[i][2],x,y+156,11.5,a.rows[i][3]?'#d3342a':'#74503a',110);if(i)line(x-59,y+104,x-59,y+162,'#d4b881',1.2)}
+ rect(42,y+173,316,40,ink,0,0,10);text('称号',68,y+193,13,gold);text(a.rank.n,a.fresh.length?204:222,y+192,21,iv,a.fresh.length?210:243);
+ if(a.fresh.length){grp(337,y+193,.1+.05*sin(now*6));rect(-17,-10,34,20,red,iv,1.6,6);text('NEW',0,0,11.5,white);end()}
+ text(a.joke,200,y+238,15,ink,321);
+ if(resT>.38){const u=clamp((resT-.38)/.13),z=1+1.3*(1-u);grp(343,y+36,.16,z*.9);c.globalAlpha=u;reward(a.titles[0]);end()}
+ btn('もう一度',H-165,AGAIN);for(const b of row())mini(b,H-86);
+ if(toastT>0){let w=325,h=$('manual').hidden?H-226:H-346;rect(200-w/2,h,w,44,ink,iv,2,15);text(toast,200,h+22,16,iv,w-10)}
+}
+async function copyResult(){
+ if(mode!=='result')return;
+ const s=report();let ok=false;
+ try{await navigator.clipboard.writeText(s);ok=true}catch(e){}
+ if(mode!=='result'||s!==report())return;
+ if(!ok){let f=$('manual');f.value=s;f.hidden=false;f.focus();f.select();f.setSelectionRange(0,s.length);try{ok=document.execCommand('copy')}catch(e){}if(ok)f.hidden=true}
+ toast=ok?'コピーしました！':'結果文を長押し・選択してコピー';toastT=2;$('status').textContent=toast
+}
+/* 公開後は、結果の文章の最後にこのページのアドレスが付く */
+const here=()=>/^https?:$/.test(location.protocol)?'\n'+location.origin+location.pathname:'';
+/* ---- 操作。タップ・クリック・スペースのどれでも同じ ---- */
+function activate(){
+ if(book){openBook(false);return}
+ if(performance.now()<lock)return;
+ if(mode==='fly'){skip();return}
+ if(mode!=='play'){if(mode==='result')notify('retry');mode='play';elapsed=0;fx=[];toastT=0;$('manual').hidden=true;last=performance.now();resetGame();controls();notify('start',startLog())}
+ kick=1;act()
+}
+function openBook(on){book=on;lock=performance.now()+200;$('manual').hidden=true;$('status').textContent=on?bookText():'';controls();S.page()}
+function toggle(){muted=!muted;save('mute',+muted);controls();Au.init();Au.vol();if(!muted)S.on()}
+const tapped=(id,fn)=>{$(id).onclick=e=>{Au.init();if(e.detail)e.currentTarget.blur();fn()}};
+tapped('copy',copyResult);tapped('sound',toggle);tapped('book',()=>openBook(true));tapped('hard',()=>toggleHard());
+$('go').onpointerdown=e=>{if(e.button===0&&(e.isPrimary||FINGERS)){e.preventDefault();activate()}};
+$('go').onclick=e=>{if(e.detail===0)activate()};
+canvas.onpointerdown=e=>{if(mode!=='result'&&!book&&(e.isPrimary||FINGERS)&&e.button===0){e.preventDefault();activate()}};
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target!==$('manual')){e.preventDefault();if(!e.repeat){Au.init();activate()}}});
+document.addEventListener('keyup',e=>{if(e.code==='Space'&&e.target!==$('manual'))e.preventDefault()});
+for(const k of ['pointerdown','pointerup','touchend','click'])document.addEventListener(k,e=>{if(k!=='pointerdown'||e.pointerType==='mouse'||Au.ac)Au.init()},{passive:true,capture:true});
+for(const k of ['touchmove','gesturestart'])document.addEventListener(k,e=>{if(e.target!==$('manual'))e.preventDefault()},{passive:false});
+document.addEventListener('contextmenu',e=>{if(e.target!==$('manual'))e.preventDefault()});
+window.addEventListener('resize',layout);document.addEventListener('visibilitychange',()=>{last=performance.now();Au.vol()});
+/* 描くのが重い端末では、絵の細かさを一段ずつ下げる */
+let tn=-50,tsum=0;function tune(raw){if(raw>.3||topScale<=1.5||++tn<=0)return;tsum+=raw;if(tn<45)return;const a=tsum/tn;tn=tsum=0;if(a>.0235){topScale=max(1.5,min(topScale,canvas.width/400)-.5);layout();tn=-20}}
+function loop(t){
+ requestAnimationFrame(loop);const raw=last?(t-last)/1000:0,dt=clamp(raw,0,.1);last=t;
+ if(document.hidden)return;now+=dt;kick=max(0,kick-dt*5.5);toastT-=dt;flair=max(0,flair-dt);shake=max(0,shake-dt*2.6);
+ if(!book){if(mode==='play'){elapsed+=dt;update(dt)}else if(mode==='fly')flight(dt);else if(mode==='result')resT+=dt}
+ dtDraw=dt;c.save();if(shake>0&&!still)c.translate(sin(now*71)*shake*9,cos(now*57)*shake*7);draw();particles(dt);c.restore();if(book)drawBook();else soundIcon();tune(raw)
+}
+/* ============================================================
+   音。電子音ではなく、木・紙・鈴・声などの鳴り方を計算して波形を作る。音源ファイルは使わない
+   ============================================================ */
+const calm=()=>mode!=='play';
+const {S,Au,SND}=(()=>{
+/* ============================================================
+   音の材料
+   電子音を鳴らすのではなく、木・紙・皮・金属・声などの鳴り方を計算して、波形そのものを作る。
+   音源ファイルは使わない。w = 波形、at = 始まる秒、g = 強さ
+   ============================================================ */
+const SR = 32000; let sd = Date.now() & 0xffff | 1;
+const nz = () => { sd = Math.imul(sd, 1664525) + 1013904223 | 0; return sd / 2147483648; };   // -1〜1 の雑音
+const jit = k => 1 + k * nz();
+
+/* 響き。高さ f の音が dec 秒で消える。bend は出だしの高さのずれ（-なら下から上へ）、att はふくらむ秒 */
+function ring(w, at, f, dec, g, bend = 0, att = 0, bt = .02) {
+  let i0 = Math.round(at * SR), n = Math.min(w.length - i0, Math.round(dec * 1.15 * SR)); if (n <= 0 || f > SR * .46) return;
+  const r = Math.exp(-6.9 / (dec * SR)), d = TAU * f / SR, na = att * SR; let a = g;
+  if (!bend && !na) { const c = 2 * Math.cos(d) * r, rr = r * r; let y1 = 0, y2 = -g * Math.sin(d) / r; for (let i = 0; i < n; i++) { const y = c * y1 - rr * y2; w[i0 + i] += y; y2 = y1; y1 = y; } return; }
+  let p = 0; const bk = Math.exp(-1 / (bt * SR)); let b = bend; for (let i = 0; i < n; i++) { p += d * (1 + b); b *= bk; w[i0 + i] += Math.sin(p) * a * (i < na ? i / na : 1); a *= r; }
+}
+/* 物を叩く。ms = [[高さ, 消える秒, 強さ], …]。叩くたびに少しだけ違う */
+function hit(w, at, ms, g, k = 1, d = 1, j = .025) { for (const [f, t, a] of ms) ring(w, at + Math.abs(nz()) * .0006, f * k * jit(j), t * d * jit(.12), a * g * jit(.18)); }
+/* こする・吹く・はじける。高さ f0→f1 の帯域の雑音。a: ふくらむ割合 p: 消え方 gr: ざらつき（1秒あたり） */
+function rub(w, at, dur, f0, f1, q, g, o = {}) {
+  const i0 = Math.round(at * SR), n = Math.min(w.length - i0, Math.round(dur * SR)); if (n <= 0) return; const A = o.a === undefined ? .05 : o.a, p = o.p || 1.6, m = o.m || 1, k = 1 / q; let s1 = 0, s2 = 0, G = 0, c1 = 0, c2 = 0, c3 = 0, r0 = 1, r1 = 1, rl = 1;
+  const gn = o.gr ? Math.max(1, Math.round(SR / o.gr)) : 0, gd = o.gd === undefined ? .9 : o.gd;
+  for (let i = 0; i < n; i++) {
+    const u = i / n; if (!(i & 31)) { const f = Math.min(SR * .45, f0 * Math.pow(f1 / f0, o.bow ? 1 - Math.abs(2 * u - 1) : Math.pow(u, m))); G = Math.tan(Math.PI * f / SR); c1 = 1 / (1 + G * (G + k)); c2 = G * c1; c3 = G * c2; }
+    if (gn && i % gn === 0) { r0 = r1; r1 = 1 - gd * Math.pow(Math.abs(nz()), .6); } if (gn) rl += ((r0 + (r1 - r0) * (i % gn) / gn) - rl) * .3;
+    const v0 = nz(), v3 = v0 - s2, v1 = c1 * s1 + c2 * v3, v2 = s2 + c2 * s1 + c3 * v3; s1 = 2 * v1 - s1; s2 = 2 * v2 - s2;
+    const e = u < A ? u / A : Math.pow(1 - (u - A) / (1 - A), p); w[i0 + i] += (o.lo ? v2 : o.hi ? v0 - k * v1 - v2 : v1 * k) * e * g * rl;
+  }
+}
+/* 弦をはじく。buzz: 三味線の「さわり」のビーンという唸り */
+function pluck(w, at, f, dec, g, o = {}) {
+  const N = SR / f, L = Math.floor(N), fr = N - L, d = new Float32Array(L + 1), i0 = Math.round(at * SR), n = Math.min(w.length - i0, Math.round(dec * 1.3 * SR)); if (n <= 0) return; const ps = o.pos || .12, br = o.br === undefined ? .5 : o.br; let lp = 0;
+  for (let i = 0; i <= L; i++) { const x = i / L, t = x < ps ? x / ps : (1 - x) / (1 - ps); lp += (nz() - lp) * br; d[i] = t * .9 - .45 + lp * (o.nz === undefined ? .8 : o.nz); }
+  const rho = Math.pow(.001, 1 / (dec * f)), b = o.damp === undefined ? .3 : o.damp; let p = 0, z = 0; const th = o.buzz || 0;
+  for (let i = 0; i < n; i++) { const a = d[p], q = p + 1 > L ? 0 : p + 1, x = a + (d[q] - a) * (1 - fr); z = (1 - b) * x + b * z; let y = z * rho; if (th && y > th) y = th + (y - th) * .25 + nz() * .05 * th; d[p] = y; w[i0 + i] += a * g * (i < 40 ? i / 40 : 1); p = p + 1 > L ? 0 : p + 1; }
+}
+/* 仕上げ。sat: 押しつぶして太く  band: 電話ごしのように帯域をせばめる  level: 聞こえの大きさをそろえる */
+function sat(w, k) { const n = Math.tanh(k); for (let i = 0; i < w.length; i++) w[i] = Math.tanh(w[i] * k) / n; }
+function band(w, lo, hi, times = 2) { for (let t = 0; t < times; t++) { const a = Math.exp(-TAU * lo / SR), b = 1 - Math.exp(-TAU * hi / SR); let x1 = 0, h = 0, l = 0; for (let i = 0; i < w.length; i++) { const x = w[i]; h = a * (h + x - x1); x1 = x; l += (h - l) * b; w[i] = l; } } }
+function level(w, to) {                          // 40ミリ秒ごとの大きさ（低い音は小さめに数える）の最大を to にそろえ、はみ出しは丸める
+  const m = Math.round(SR * .04); let y1 = 0, e = 0, mx = 1e-9, pk = 1e-9; for (let i = 0; i < w.length; i++) { const y = w[i] - .75 * y1; y1 = w[i]; e += y * y; pk = Math.max(pk, Math.abs(w[i])); if (i % m === m - 1) { mx = Math.max(mx, e); e = 0; } } mx = Math.max(mx, e);
+  const k = Math.min(to / Math.sqrt(mx / m), 1.5 / pk); for (let i = 0; i < w.length; i++) { const v = w[i] * k, a = Math.abs(v); w[i] = a < .7 ? v : Math.sign(v) * (.7 + .28 * Math.tanh((a - .7) / .28)); }
+  const f = Math.min(w.length >> 2, Math.round(SR * .012)); for (let i = 0; i < f; i++) w[w.length - 1 - i] *= i / f;
+}
+
+function hp(w, f, n = 2) { for (let k = 0; k < n; k++) { const a = Math.exp(-TAU * f / SR); let x1 = 0, h = 0; for (let i = 0; i < w.length; i++) { const x = w[i]; h = a * (h + x - x1); x1 = x; w[i] = h; } } }   // 低い音を切る
+const nn = () => Math.abs(nz());                 // 0〜1
+
+/* --- よく使う物 --- */
+const KI = [[1171, .031, 1], [3122, .022, .62], [3982, .014, .37]], TSUKE = [[690, .06, .8], [1340, .05, 1], [2280, .04, .8], [3560, .03, .6], [240, .09, .6]];
+const wood = (w, at, g, k = 1, d = 1) => { hit(w, at, KI, g * .8, k, d, .03); rub(w, at, .0214, 1243 * k, 497 * k, .6, g * 1.03, { a: .03, p: 2 }); };                       // 拍子木
+const tsuke = (w, at, g) => { hit(w, at, TSUKE, g * .8, 1, 1, .05); rub(w, at, .022, 3400, 1100, .6, g * 1.4, { a: .02, p: 2 }); };                                     // 歌舞伎のツケ
+const pon = (w, at, g, k = 1) => { ring(w, at, 338 * k, .36, g, -.2, 0, .05); ring(w, at, 560 * k, .17, g * .5, -.16, 0, .05); ring(w, at, 806 * k, .09, g * .32, -.1, 0, .04); ring(w, at, 1240 * k, .04, g * .2); rub(w, at, .009, 1900, 1100, .8, g * 1.1, { a: .04 }); };   // 鼓。ひもを締めて、音が下から上へ上がる
+const don = (w, at, g, k = 1) => { ring(w, at, 84 * k, .5, g, .5, 0, .03); ring(w, at, 143 * k, .3, g * .7, .3, 0, .03); ring(w, at, 226 * k, .16, g * .5, .2); ring(w, at, 372 * k, .08, g * .4); rub(w, at, .05, 900, 260, .6, g * 1.1, { a: .03, p: 2 }); };                     // 太鼓
+const rin = (w, at, f, dec, g) => { for (const [k, d, a] of [[1, 1, 1], [2.74, .55, .55], [5.21, .28, .3], [8.3, .12, .16]]) { ring(w, at, f * k, dec * d, a * g * .6); ring(w, at, f * k * (1 + .0019 / k), dec * d * .9, a * g * .5); } rub(w, at, .005, 5200, 3000, .7, g * .5); };                // おりん・鈴。わずかに違う二つの高さでうなる
+const paper = (w, at, dur, g, up = 1) => { rub(w, at, dur, up ? 2300 : 5200, up ? 5600 : 2100, .7, g, { a: .25, p: 1.3, gr: 900 }); rub(w, at, dur, 900, 1500, .8, g * .35, { a: .3, gr: 300 }); };                                                                                    // 紙がこすれる
+const slap = (w, at, g, f = 1700) => { rub(w, at, .018, f * 1.5, f * .7, .6, g * 1.5, { a: .02, p: 2.4 }); rub(w, at + .002, .05, f * .6, f * .35, 1, g * .6, { a: .05, p: 2 }); };                                                                                                    // 紙や手でぴしゃり
+const clapOne = (w, at, g, f = 1200) => { const v = new Float32Array(Math.round(.07 * SR)); rub(v, 0, .0022, f * 2.4, f * 1.4, .6, 1.6, { a: .15 }); rub(v, .001, .05, f, f * .75, 1, 1.2, { a: .04, p: 3 }); rub(v, .001, .012, f * 2.2, f * 2, 1.6, .7, { a: .05, p: 1.8 }); hp(v, 550, 2); mixIn(w, v, at, g); };   // 手をたたく
+const cloth = (w, at, dur, g) => rub(w, at, dur, 1100, 1900, .5, g, { bow: 1, a: .35, p: 1.2, gr: 260, gd: 1 });
+/* きしみ。すべって止まるを細かく繰り返す音 */
+function creak(w, at, dur, f0, f1, g, body = 900) { const t = new Float32Array(Math.round(dur * SR) + 400); let p = 1; const n = t.length - 400; for (let i = 0; i < n; i++) { const u = i / n; p += f0 * Math.pow(f1 / f0, u) * (1 + .35 * nz()) / SR; if (p >= 1) { p -= 1; t[i] = (.6 + .4 * nz()) * Math.sin(Math.PI * Math.min(1, u * 5)) * Math.pow(1 - u, .4); } } reson(t, body, 7, 1); const v = Float32Array.from(t); reson(v, body * 2.6, 9, 1); mixIn(w, t, at, g); mixIn(w, v, at, g * .6); }
+function reson(t, f, q, g) { const r = Math.exp(-Math.PI * f / q / SR), c = 2 * r * Math.cos(TAU * f / SR); let a = 0, b = 0; for (let i = 0; i < t.length; i++) { const y = t[i] * g + c * a - r * r * b; b = a; a = y; t[i] = y; } }
+function mixIn(w, t, at, g) { const i0 = Math.round(at * SR), n = Math.min(t.length, w.length - i0); for (let i = 0; i < n; i++) w[i0 + i] += t[i] * g; }
+/* のどや箱の響きを通す。L = [[高さ, するどさ, 強さ], …] */
+function form(w, s, at, g, L) { for (const [f, q, a] of L) { const x = Float32Array.from(s); reson(x, f, q, 1); mixIn(w, x, at, g * a * f / 1300); } }
+/* 一定の間隔のふるえ（のど・モーター・いびき）を作る。fn(ふるえの中の位置, 経過0〜1, 強さのむら) が形を決める */
+function throb(sec, f, fn, j = .03) { const n = Math.round(sec * SR), s = new Float32Array(n + 500); let p = 0, a = 1; for (let i = 0; i < n; i++) { const u = i / n; p += (typeof f === 'function' ? f(u) : f) * jit(j) / SR; if (p >= 1) { p -= 1; a = .6 + .8 * nn(); } s[i] = fn(p, u, a, i / SR); } return s; }
+/* 咳 */
+function cough(w, t, g, f, k) { rub(w, t, .053, 1414 * k, 707 * k, .5, g * 1.07, { a: .2, p: 1 }); form(w, throb(.245, u => f * (1 - .46 * u), (z, u, a, T) => (T < .03 ? T / .03 : Math.pow(Math.max(0, 1 - (T - .03) / .215), .86)) * (nz() * 1.29 + ((z < .35 ? Math.sin(Math.PI * z / .35) : 0) - .2) * (T > .05 ? .48 : 0)), .054), t + .015, g, [[586 * k, 4, 1], [1315 * k, 5.1, .9], [2500 * k, 6, .32], [3500 * k, 6, .19]]); }
+/* 大勢の拍手 */
+function applause(w, t0, t1, g) { const n = Math.round((t1 - t0) * SR), v = new Float32Array(n), k = Math.exp(-1 / (.0108 * SR)); let e = 0, l = 0, m = 0; for (let i = 0; i < n; i++) { if (nn() < 1218 / SR) e += .3 + .7 * nn(); e *= k; const u = i / n; v[i] = nz() * (e + .087) * Math.min(1, u * 10.8) * Math.min(1, (1 - u) * 2.5); } hp(v, 688, 2); const b = 1 - Math.exp(-TAU * 1648 / SR); for (let i = 0; i < n; i++) { l += (v[i] - l) * b; m += (l - m) * b; v[i] = m; } mixIn(w, v, t0, g); }
+/* 靴音。k: 靴のかたさ（高さ） toe: つま先の音 low: 体の重さ */
+function foot(w, t, g, k = 1, toe = .46, low = 1) { rub(w, t, .049, 608 * k, 304 * k, 2.47, g * 1.3, { a: .076, p: 2 }); rub(w, t, .033, 297, 178, 1, g * 1.43 * low, { a: .08, p: 2, lo: 1 }); if (toe) { rub(w, t + .119, .039, 912 * k, 608 * k, 2.47, g * toe, { a: .15, p: 2 }); rub(w, t + .048, .097, 1215 * k, 1458 * k, .8, g * toe, { bow: 1, a: .4, gr: 200 }); } }
+/* かたい革靴のかかと */
+function heel(w, t, g, k = 1) { const f = 1283 * k; rub(w, t, .0072, f, f * .6, 4.35, g * 1.3, { a: .1, p: 2 }); rub(w, t, .02, 168, 101, 1, g * .25, { a: .08, p: 2, lo: 1 }); hit(w, t, [[f * .9, .0173, 1], [f * 1.9, .0104, .5]], g * .41); rub(w, t + .051, .0058, f * 1.4, f, 4.35, g * .75, { a: .1, p: 2 }); }
+/* 扉の金具と、閉まる音 */
+function latch(w, t, g) { hit(w, t, [[759, .047, 1], [1540, .033, .7], [2580, .023, .4]], g * .35); rub(w, t, .014, 3000, 1200, .7, g * .7, { a: .05 }); }
+function shut(w, t, g) { rub(w, t, .128, 547, 191, .7, g * 1.9, { lo: 1, a: .02, p: 2.2 }); rub(w, t, .03, 1600, 600, .7, g * .75, { a: .03, p: 2 }); hit(w, t, [[148, .05, 1], [281, .035, .6], [488, .02, .4]], g * .33); }
+/* 小鳥のさえずり・口笛のような音 */
+function chirp(w, t, f0, f1, d, g, m = .9) { let p = 0; const n = Math.round(d * SR), i0 = Math.round(t * SR); for (let i = 0; i < n && i0 + i < w.length; i++) { const u = i / n; p += TAU * f0 * Math.pow(f1 / f0, Math.sin(u * Math.PI * m)) * (1 + .02 * Math.sin(TAU * 62 * i / SR)) / SR; w[i0 + i] += (Math.sin(p) + .18 * Math.sin(2 * p) + .04 * nz()) * Math.pow(Math.sin(Math.PI * u), .7) * g; } }
+/* 銅鑼（どら） */
+function gong(w, t, g) { for (let i = 0; i < 34; i++) { const h = i / 34; ring(w, t, 95 * Math.pow(1.105, i) * jit(.03), 2.2 * (1 - h * .6), g * .5 / (1 + i * .05), 0, .01 + h * .16); } rub(w, t, .03, 700, 260, .6, g * 1.6, { lo: 1, a: .05 }); rub(w, t + .015, 1.2, 2600, 1700, .6, g * .18, { a: .25, p: 2 }); }
+/* 笙（しょう）。雅楽の、たばになった和音 */
+function sho(w, t, d, g) { const n = Math.min(w.length - Math.round(t * SR), Math.round(d * SR)), i0 = Math.round(t * SR), T = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = TAU * i / 1024; T[i] = Math.sin(x) + .5 * Math.sin(2 * x) + .42 * Math.sin(3 * x) + .2 * Math.sin(5 * x); } const v = new Float32Array(n); for (const f of [440, 494, 554, 587, 740, 880, 988]) for (const x of [-1.2, 1.1]) { let p = nn(); const d1 = (f + x) / SR; for (let i = 0; i < n; i++) { p += d1; if (p >= 1) p -= 1; v[i] += T[p * 1024 | 0]; } } for (let i = 0; i < n; i++) w[i0 + i] += v[i] * .1 * g * Math.pow(Math.sin(Math.PI * Math.min(1, 1.02 * i / n)), .8); }
+/* からす */
+function caw(w, t, d, f, g) { const n = Math.round(d * SR), i0 = Math.round(t * SR), k = 1 - Math.exp(-TAU * 88.6 / SR); let q = 0, l = 0; for (let i = 0; i < n && i0 + i < w.length; i++) { const u = i / n, F = f * (.78 + .44 * Math.sin(Math.PI * Math.pow(u, .8))); q += TAU * F / SR; l += (nz() - l) * k; let y = 0; for (let h = 1; h < 9; h++) { const z = (h * F - 1938) / 413; if (z * z < 14) y += Math.exp(-z * z * .5) * Math.sin(h * q + h * h); } w[i0 + i] += y * (1 + 2.9 * l) * (1 + .15 * Math.sin(q / 2)) * Math.min(1, u * 18) * Math.pow(1 - u, .45) * g; } }
+/* うぐいす「ホー、ホケキョ」 */
+function uguisu(w, t0, g) { let q = 0, a = 0; for (let i = Math.round(t0 * SR); i < w.length; i++) { const t = i / SR - t0; if (t > 1.45) break; const F = (t < .7 ? 1650 + 18 * Math.sin(t * 22) : t < .84 ? 2900 : t < .92 ? 2100 : t < 1.04 ? 3300 : 2300 - 600 * Math.min(1, (t - 1.04) / .28)) * 1.4876 * (1 + .0228 * Math.sin(TAU * 7 * t)) * (t > .75 ? 1 + .09 * Math.sin(TAU * 38.8 * t) : 1); q += TAU * F / SR; a += ((t < .7 ? .278 * (.35 + .65 * t / .7) : t < .75 ? 0 : t < 1.34 ? 1 : 0) - a) * .004; w[i] += (Math.sin(q) * (1 + .02 * nz()) + .122 * Math.sin(2 * q)) * a * (.72 + .28 * Math.sin(TAU * 12.9 * t)) * g; } }
+/* いびき */
+function snore(w, t, d, g) { form(w, throb(d, u => 48.3 * (1 + .158 * u), (z, u, a) => Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(u, .75))), 1.1) * (nz() * (a * Math.pow(Math.max(0, 1 - z * 1.92), 2) + .124) + .085 * a * (z < .3 ? Math.sin(Math.PI * z / .3) : 0)), .05), t, g, [[307.5, 5.2, 1], [835, 5.2, .9], [1844, 5.2, .68]]); rub(w, t + d + .14, .7, 1300, 900, 1.6, g * .49, { a: .3, p: 1.2 }); }
+/* 息。吸う・ため息 */
+const sigh = (w, t, d, g, up = .94, a = .56) => { for (const [f, x] of [[410, 1], [1643, .54], [2938, .9]]) rub(w, t, d, f, f * up, 5.27, g * x, { a, p: 1.32, gr: 16, gd: .21 }); };
+/* 茶わん・湯のみ */
+const cup = (w, t, g) => { hit(w, t, [[1980, .09, .8], [3260, .06, .7], [4870, .04, .5], [7300, .02, .3]], g * .6); hit(w, t, [[240, .07, 1], [470, .04, .7]], g * .9); rub(w, t, .008, 2500, 1200, .8, g * .9, { a: .05 }); };
+const keys = (w, t0, t1, n, g) => { for (let i = 0; i < n; i++) hit(w, t0 + (t1 - t0) * nn(), [[3900, .05, 1], [5600, .04, .8], [7300, .03, .6], [9100, .02, .4]], g * (.25 + .5 * nn()), jit(.18)); };   // かぎ束
+/* 部屋の響きに使う、だんだん消える雑音 */
+function echoOf(sec, dark) { const w = new Float32Array(Math.round(sec * SR)); let l = 0; for (let i = 0; i < w.length; i++) { const u = i / w.length; l += (nz() - l) * (dark * (1 - u * .7)); w[i] = l * Math.pow(1 - u, 2.6) * (i < .004 * SR ? 0 : 1); } for (let k = 0; k < 7; k++) w[Math.round((.006 + .021 * Math.abs(nz()) + k * .004) * SR)] += .5 * nz(); return w; }
+/* 小さなモーターのふるえ。机がカタカタ鳴る */
+function buzzer(w, t, d, g) { form(w, throb(d, 237, (z, u, a, T) => Math.min(1, T / .012, (d - T) / .025) * ((z < .253 ? 1 : -.339) * .6 * a + .424 * nz() * (z < .253 ? a : .12)), .015), t, g, [[236, 2.73, 1], [902, 2.73, .8], [1960, 2.73, .6]]); for (let u = 0; u < d; u += pick([1, 1, 2, 3]) / 237) rub(w, t + u, .0028, 4412 * jit(.3), 2206, .8, g * .52 * nn(), { a: .08 }); }
+/* 近い時間のくり返しを足して、シュワッとした質感にする */
+function comb(w, d0, d1, fb) { for (let i = 0; i < w.length; i++) { const u = i / w.length, d = Math.round((d0 + (d1 - d0) * u) * SR); if (i > d) w[i] += w[i - d] * fb; } }
+/* ============================================================
+   声。かなを「口の形の響き」と「息の音」に置きかえて、もごもごしゃべらせる
+   ============================================================ */
+const VOW = { a: [780, 1250, 2550], i: [290, 2280, 3080], u: [350, 1260, 2380], e: [490, 1900, 2580], o: [490, 860, 2500], N: [280, 1180, 2250] };
+const KANA = {}; for (const [c, r] of [['', 'あいうえお'], ['k', 'かきくけこ'], ['g', 'がぎぐげご'], ['s', 'さしすせそ'], ['z', 'ざじずぜぞ'], ['t', 'たちつてと'], ['d', 'だぢづでど'], ['n', 'なにぬねの'], ['h', 'はひふへほ'], ['b', 'ばびぶべぼ'], ['p', 'ぱぴぷぺぽ'], ['m', 'まみむめも'], ['r', 'らりるれろ']]) [...r].forEach((ch, i) => { KANA[ch] = [c, 'aiueo'[i]]; });
+Object.assign(KANA, { や: ['y', 'a'], ゆ: ['y', 'u'], よ: ['y', 'o'], わ: ['w', 'a'], を: ['', 'o'], し: ['S', 'i'], ち: ['C', 'i'], つ: ['T', 'u'], じ: ['J', 'i'], ぢ: ['J', 'i'], ふ: ['f', 'u'], ん: ['', 'N'] });
+/* 子音。l:長さ 秒  v:声帯の強さ  cl:口を閉じている割合  n:息の音の強さ  f:その高さ  q:せまさ  asp:はく息  to:口の形の出発点 */
+const CON = {
+  k: { l: .055, cl: .55, n: .75, f: 0, q: 3, asp: .35 }, t: { l: .046, cl: .62, n: .8, f: 4300, q: 1.2, asp: .2 }, C: { l: .08, cl: .32, n: .75, f: 3500, q: 1.8 }, T: { l: .074, cl: .32, n: .75, f: 6300, q: 1.3 }, p: { l: .046, cl: .7, n: .45, f: 1000, q: .8, asp: .3 },
+  s: { l: .072, n: .55, f: 6600, q: 1.2 }, S: { l: .076, n: .62, f: 3500, q: 1.6 }, h: { l: .05, n: .06, f: 2400, q: .8, asp: .9 }, f: { l: .048, n: .2, f: 1700, q: .5, asp: .4 },
+  g: { l: .042, v: .28, cl: .5, n: .22, f: 0, q: 3 }, d: { l: .036, v: .28, cl: .55, n: .22, f: 3800, q: 1.2 }, b: { l: .042, v: .3, cl: .6, n: .1, f: 900, q: .8, to: [300, 850, 2300] }, z: { l: .06, v: .4, n: .3, f: 6200, q: 1.2 }, J: { l: .062, v: .4, n: .36, f: 3300, q: 1.6 },
+  n: { l: .046, v: .5, to: [280, 1600, 2450] }, m: { l: .05, v: .5, to: [270, 980, 2200] }, r: { l: .026, v: .4, to: [340, 1450, 1900] }, y: { l: .04, v: .8, to: [300, 2200, 2950] }, w: { l: .045, v: .75, to: [330, 760, 2250] }
+};
+/* v = { f:声の高さ, tr:口の小ささ, sp:一拍の秒, br:息まじり, wh:ひそひそ声, tm:ふるえ, ro:しわがれ, flat:抑揚なし } */
+function say(w, at, str, v, g = 1) {
+  const D = v.sp || .092, tr = v.tr || 1, ev = []; let t = 0, last = 'a'; const cs = [...str];
+  for (let i = 0; i < cs.length; i++) {
+    const ch = cs[i], nx = cs[i + 1]; if (ch === '、' || ch === '…' || ch === ' ') { t += ch === ' ' ? D * .5 : D * 1.2; ev.push({ gap: 1, t }); continue; } if (ch === 'っ') { t += D * .8; continue; } if (ch === '！' || ch === '？') { if (ev.length) ev[ev.length - 1].end = ch; continue; }
+    if (ch === 'ー' || ch === '〜') { ev.push({ t, d: D, c: '', v: last, hold: 1 }); t += D; continue; } const K = KANA[ch]; if (!K) continue; let [c, vo] = K, gl = ''; if ('ゃゅょ'.includes(nx || '-')) { vo = 'auo'['ゃゅょ'.indexOf(nx)]; if (!'SCJ'.includes(c)) gl = 'y'; i++; }
+    const d = D * (vo === 'N' ? .85 : 1) + (gl ? .02 : 0); ev.push({ t, d, c, v: vo, gl }); t += d; last = vo === 'N' ? 'u' : vo;
+  }
+  const FR = .004, n = Math.ceil((t + .06) / FR), F = [new Float32Array(n), new Float32Array(n), new Float32Array(n)], AV = new Float32Array(n), AN = new Float32Array(n), NF = new Float32Array(n).fill(3000), NQ = new Float32Array(n).fill(1), AH = new Float32Array(n), P = new Float32Array(n).fill(1), M = ev.filter(e => !e.gap), tot = Math.max(1, M.length - 1);
+  for (let j = 0; j < 3; j++) F[j].fill(VOW[M.length ? M[0].v : 'a'][j]); let mi = 0, ph0 = 0, step = 0;
+  for (const e of ev) {
+    if (e.gap) { ph0 = .5 * ph0; step = 0; continue; } const C = CON[e.c], cl = C ? C.l * (D / .092) : 0, a = Math.round(e.t / FR), b = Math.min(n, Math.round((e.t + e.d) / FR)), m = a + Math.round(cl / FR), V = VOW[e.v], pit = v.flat ? 1 : (step === 0 && !e.hold ? .93 : 1.09 - .2 * mi / tot) + (e.end === '！' ? .08 : 0);
+    for (let i = a; i < b; i++) {
+      const u = (i - a) / Math.max(1, m - a), z = (i - m) / Math.max(1, b - m); let tg = V; P[i] = pit * (e.end === '？' ? 1 + .34 * Math.max(0, z) : 1) * (v.fall ? 1 - v.fall * Math.max(0, z) : 1);
+      if (i < m) { AV[i] = C.v || 0; const open = C.cl ? u > C.cl : 1; if (C.cl && !open) AV[i] *= .6; AN[i] = open ? C.n || 0 : 0; NF[i] = C.f || Math.min(3200, V[1] * 1.12); NQ[i] = C.q || 1; AH[i] = open ? C.asp || 0 : 0; tg = C.to || V; if (C.cl && open && !C.v) AN[i] *= Math.pow(1 - (u - C.cl) / (1 - C.cl), .5); }
+      else { AV[i] = e.v === 'N' ? .6 : 1; if (e.gl && z < .35) tg = VOW.i; if (z > .8 && e === M[M.length - 1]) AV[i] *= 1 - (z - .8) * 3.2; AH[i] = (v.br || .05) + (C && C.asp && z < .15 ? C.asp * .4 : 0); }
+      for (let j = 0; j < 3; j++) F[j][i] = tg[j];
+    }
+    mi++; step++;
+  }
+  /* 口の形も声の高さも、なめらかに移り変わる */
+  const sm = (A, k) => { let x = A[0]; for (let i = 0; i < n; i++) A[i] = x += (A[i] - x) * k; }; F.forEach(A => sm(A, .3)); sm(P, .22); if (v.wh) for (let i = 0; i < n; i++) { AH[i] = Math.max(AH[i], AV[i] * v.wh); AV[i] *= Math.max(0, 1 - v.wh); } sm(AV, .55); sm(AH, .6);
+  const i0 = Math.round(at * SR), N = Math.min(w.length - i0, Math.round(n * FR * SR)), S = Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]), BW = [75, 95, 140, 240]; let ph = 0, pf = 0, amp = 1, s1 = 0, s2 = 0, c1 = 0, c2 = 0, c3 = 0, kq = 1, pr = 0;
+  for (let i = 0; i < N; i++) {
+    const x = i / (FR * SR), k = Math.min(n - 2, x | 0), q = x - k, L = A => A[k] + (A[k + 1] - A[k]) * q;
+    if (!(i & 63)) { for (let j = 0; j < 4; j++) { const f = Math.min(SR * .45, (j < 3 ? L(F[j]) : 3600) * tr), r = Math.exp(-Math.PI * BW[j] * tr / SR), B = 2 * r * Math.cos(TAU * f / SR), Cc = -r * r; S[j][2] = 1 - B - Cc; S[j][3] = B; S[j][4] = Cc; } const G = Math.tan(Math.PI * Math.min(SR * .44, NF[k] * (tr * .5 + .5)) / SR); kq = 1 / NQ[k]; c1 = 1 / (1 + G * (G + kq)); c2 = G * c1; c3 = G * c2; pr = v.f * L(P) * (1 + (v.tm || 0) * Math.sin(TAU * 5.3 * i / SR)); }
+    ph += pr / SR; if (ph >= 1) { ph -= 1; amp = 1 + (v.ro || .06) * 1.6 * nz(); ph += (v.ro || .03) * .09 * nz(); }
+    const fl = ph < 0 ? 0 : ph < .4 ? .5 - .5 * Math.cos(Math.PI * ph / .4) : ph < .56 ? Math.cos(Math.PI * (ph - .4) / .32) : 0, src = (fl - pf) * SR / pr * .2 * amp * L(AV) + nz() * L(AH) * .13 * (.4 + fl); pf = fl; let y = src;
+    for (let j = 0; j < 4; j++) { const z = S[j], o = z[2] * y + z[3] * z[0] + z[4] * z[1]; z[1] = z[0]; z[0] = o; y = o; }
+    const an = L(AN); if (an > .002 || Math.abs(s1) > 1e-5) { const v3 = nz() * an - s2, v1 = c1 * s1 + c2 * v3, v2 = s2 + c2 * s1 + c3 * v3; s1 = 2 * v1 - s1; s2 = 2 * v2 - s2; y += v1 * kq * .5; } w[i0 + i] += y * g;
+  }
+  return at + t;
+}
+/* 何か言っているが聞き取れない声 */
+const MUTTER = 'かいのしたてまえでこらんせいとうにもはきるうおよ'; const mumble = n => { let s = ''; for (let i = 0; i < n; i++) s += MUTTER[Math.floor(Math.abs(nz()) * MUTTER.length) % MUTTER.length]; return s; };
+/* 笑い声・ざわめき */
+function laugh(w, at, v, n, g) { for (let i = 0; i < n; i++) say(w, at + i * (v.lp || .15) * jit(.06), 'は', { f: v.f * (1.15 - .05 * i) * jit(.04), tr: v.tr, sp: .13, br: .25, ro: .12 }, g * (1 - i / n * .5)); }
+/* ---- 音を出す。波形は手のあいたときに作りおきし、鳴らすたびに少し違うものを選ぶ ---- */
+const SND = {};
+/* sec:長さ  make:波形を作る関数  n:何通り作るか  lv:聞こえの大きさ  room / hall:部屋・ホールの響き  v:鳴らすたびの高さのゆらぎ */
+function snd(k, sec, make, o = {}) { SND[k] = Object.assign({ sec, make, n: 1, lv: .15, room: .12, hall: 0, v: .02, w: [], b: [], i: -1 }, o); }
+const Au = {
+  ac: null, out: null, jobs: [],
+  init() {                                        // 押した・離したのたびに呼ぶ。iPhone は「離したとき」でないと音が始まらない
+    if (muted) return;
+    if (Au.ac) { if (Au.ac.state !== 'running') { try { const p = Au.ac.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { const ac = Au.ac = new AC(); Au.bus(ac); if (ac.state !== 'running') { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } } catch (e) { Au.ac = null; }
+  },
+  bus(ac) {                                       // 出口。大きすぎる音をおさえ、部屋とホールの響きを足す
+    Au.out = ac.createGain(); Au.out.gain.value = 1; const k = ac.createDynamicsCompressor(); k.threshold.value = -12; k.knee.value = 10; k.ratio.value = 6; k.attack.value = .003; k.release.value = .14; Au.out.connect(k); k.connect(ac.destination);
+    for (const [k, sec, dark] of [['room', .38, .8], ['hall', 1.5, .6]]) { const v = Au[k] = ac.createConvolver(), n = Math.round(sec * ac.sampleRate), b = ac.createBuffer(2, n, ac.sampleRate); for (let q = 0; q < 2; q++) { const e = echoOf(sec, dark), d = b.getChannelData(q), r = SR / ac.sampleRate; for (let i = 0; i < n; i++) { const x = i * r, j = x | 0; d[i] = (e[j] || 0) + ((e[j + 1] || 0) - (e[j] || 0)) * (x - j); } } v.buffer = b; v.connect(Au.out); }
+  },
+  /* 手のあいたときに、ひとつずつ作っておく */
+  stock() { for (let r = 0; r < 4; r++) for (const k in SND) if (r < SND[k].n) Au.jobs.push(k); const go = () => { if (Au.jobs.length && !muted && !document.hidden && calm()) { const d = SND[Au.jobs.shift()]; if (d && d.w.length + d.b.length < d.n) d.w.push(wave(d)); } setTimeout(go, Au.jobs.length ? 34 : 400); }; setTimeout(go, 300); },
+  ok: () => Au.ac && !muted && !document.hidden,
+  vol() { if (Au.out) Au.out.gain.setTargetAtTime(muted || document.hidden ? 0 : 1, Au.ac.currentTime, .02); }
+};
+function wave(d) { const w = new Float32Array(Math.round(d.sec * SR)); d.make(w); level(w, d.lv); return w; }
+/* o: at 何秒後  rate 高さ  pan 左右  cut 高い音を落とす */
+function play(k, g = 1, o = {}) {
+  if (!Au.ok()) return null; const d = SND[k], ac = Au.ac; if (!d) return null; if (!d.b.length && !d.w.length) d.w.push(wave(d)); while (d.w.length) { const w = d.w.pop(), b = ac.createBuffer(1, w.length, SR); b.getChannelData(0).set(w); d.b.push(b); }
+  let i = Math.floor(Math.random() * d.b.length); if (i === d.i && d.b.length > 1) i = (i + 1) % d.b.length; d.i = i;
+  const s = ac.createBufferSource(), a = ac.createGain(), t = ac.currentTime + (o.at || 0); s.buffer = d.b[i]; s.playbackRate.value = (o.rate || 1) * (1 + d.v * (Math.random() * 2 - 1)); a.gain.value = g; let e = s; if (o.cut) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.cut; e.connect(f); e = f; } e.connect(a); e = a;
+  if (o.pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = o.pan; e.connect(p); e = p; } e.connect(Au.out); for (const r of ['room', 'hall']) { const q = o[r] === undefined ? d[r] : o[r]; if (q) { const x = ac.createGain(); x.gain.value = q; e.connect(x); x.connect(Au[r]); } } s.start(t); return { s, a };
+}
+/* ---- この作品の音。筆・紙・ねこ・郵便・季節の音 ---- */
+const CAT = { f: 430, tr: 1.34, sp: .15, br: .1, fall: .3 };
+const nya = (w, t, s, g, k = 1) => say(w, t, s, Object.assign({}, CAT, { f: CAT.f * k * jit(.05) }), g);
+const fude = (w, t, d, g) => { rub(w, t, d, 3267, 6201, 1.6, g, { a: .39, p: 1, gr: 393, gd: .9 }); rub(w, t, d, 960, 978, .8, g * .3, { a: .3, gr: 232, gd: .9 }); };   // 筆が紙をすべる
+const thud = (w, t, g) => { rub(w, t, .09, 420, 170, .6, g * 1.6, { lo: 1, a: .04, p: 2 }); rub(w, t, .07, 2600, 1300, .7, g * .8, { a: .08, p: 1.8, gr: 700 }); };              // 手紙の束がドサッ
+const suzume = (w, t, g) => { for (let i = 0; i < 2; i++) chirp(w, t + i * .09, 3300 * jit(.05), 4700, .055, g, .9); };
+const kane = (w, t, g, d) => { for (const [m, k, a] of [[1, 1, .58], [2.05, .85, 1], [2.475, .75, .57], [3.24, .6, .79], [4.47, .45, .55], [6.13, .3, .4]]) { ring(w, t, 146 * m, d * k, g * a, 0, .004); ring(w, t, 146 * m + .8, d * k * .95, g * a * .7, 0, .004); } rub(w, t, .05, 747, 240, .6, g * 1.3, { lo: 1, a: .05, p: 2 }); };   // 除夜の鐘
+snd('w0', .2, w => fude(w, .002, .16, 1), { n: 4, lv: .0223 });
+snd('w1', .24, w => { fude(w, .002, .15, 1); fude(w, .045, .16, .9); }, { n: 3, lv: .0237 });
+snd('w2', .28, w => { fude(w, .002, .15, 1); fude(w, .04, .16, .9); rub(w, .07, .16, 700, 1600, 1.2, .8, { bow: 1, a: .3 }); }, { n: 3, lv: .0197 });
+snd('w3', .34, w => { don(w, .002, .8, 1.35); slap(w, .003, .9, 900); hit(w, .002, [[240, .07, 1], [470, .05, .6]], .8); }, { n: 3, lv: .0370 });
+snd('in', .5, w => { suzume(w, .002, .5); for (let i = 0; i < 4; i++) thud(w, .06 + i * .07 * jit(.2), .5 + .16 * i); }, { n: 3, lv: .0266 });
+snd('in2', .8, w => { suzume(w, .002, .45); for (let i = 0; i < 9; i++) thud(w, .05 + i * .06 * jit(.25), .5 + .08 * i); rub(w, .1, .6, 260, 160, .6, 1.2, { lo: 1, a: .5, gr: 30, gd: .5 }); }, { n: 2, lv: .0376 });
+snd('thx', 1.5, w => { for (const [t, k] of [[.002, 1], [.33, .846]]) { for (const [m, q, a] of [[1, 1, 1], [2.76, .35, .19], [5.4, .13, .15]]) { ring(w, t, 705 * k * m, 1.05 * q, a); ring(w, t, 707 * k * m, .95 * q, a * .4); } rub(w, t, .008, 3200, 1500, .8, .7, { a: .04 }); } }, { lv: .0217, hall: .18, room: .3 });
+snd('tear', .42, w => { rub(w, .002, .35, 2893, 6426, .86, 1, { a: .69, p: 1.4, gr: 564, gd: 1 }); rub(w, .002, .35, 1199, 1601, .7, .48, { a: .69, p: 1, gr: 220, gd: 1 }); for (let i = 0; i < 16; i++) rub(w, .01 + .35 * nn(), .004 + .006 * nn(), 5200 * jit(.4), 2600, .8, 1.58 * nn(), { a: .05 }); }, { n: 2, lv: .0186 });
+snd('tool', .8, w => { wood(w, .002, .8); wood(w, .15, 1, 1.02); nya(w, .24, 'にゃっ！', .9, 1.15); }, { n: 2, lv: .0216, room: .3 });
+snd('s1', 1.7, w => { rub(w, .002, 1.6, 420, 760, 2.4, 1.2, { bow: 1, a: .4, p: 1.2 }); rub(w, .1, 1.4, 900, 1500, 5, .5, { bow: 1, a: .5 }); }, { lv: .0169, hall: .2 });
+snd('s2', 1.8, w => uguisu(w, .02, 1), { lv: .0322, hall: .2, room: .2 });
+snd('s3', 1.9, w => { for (const [f, g] of [[4100, 1], [5300, .7]]) rub(w, .002, 1.8, f, f * 1.04, 7, g, { bow: 1, a: .3, p: .8, gr: 115, gd: 1 }); for (const t of [.35, .95]) rin(w, t, 2350, .8, .8); }, { lv: .0172, hall: .15 });
+snd('s4', 1.8, w => { for (let i = 0; i < 3; i++) for (let j = 0; j < 9; j++) { const t = .02 + i * .56 + j * .034, a = Math.sin(Math.PI * (j + 1) / 10); rub(w, t, .034, 4250 * jit(.03), 4400, 11, 1.5 * a, { bow: 1, a: .4, p: .7 }); rub(w, t, .034, 8300, 8500, 6, .3 * a, { bow: 1, a: .4 }); } caw(w, 1.1, .4, 540, .3); }, { lv: .0156, hall: .25 });
+snd('s5', 1.8, w => { for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { const F = 4073 * (1 + .6 * nn()), t = .004 + i * .185 + .009 * nn() * j, a = (i % 2 ? .55 : 1) * (.4 + .6 * nn()); ring(w, t, F, .2 * jit(.3), a * .5); ring(w, t, F * 1.87, .12, a * .3); rub(w, t, .006, 6500, 5000, .8, .38 * a, { a: .1 }); } }, { lv: .0415, hall: .25 });
+snd('hanabi', 1.8, w => { chirp(w, .002, 1313, 2783, .4, .2, .5); rub(w, .45, .31, 887, 121, .5, 2.35, { lo: 1, a: .02, p: 1.9 }); for (let i = 0; i < 44; i++) rub(w, .55 + 1.1 * Math.pow(nn(), .8), .006 + .01 * nn(), 4107 * jit(.4), 1200, .7, 1.03 * nn(), { a: .03, p: 2 }); }, { lv: .0453, hall: .3 });
+snd('kane', 2.6, w => kane(w, .002, 1, 2.4), { lv: .0413, hall: .3 });
+snd('win', 2.6, w => { don(w, .002, 1); pon(w, .17, 1); pon(w, .33, .9, 1.12); nya(w, .42, 'にゃーー！', 1.1, 1.05); applause(w, .4, 2.5, .8); }, { lv: .0465, hall: .3 });
+snd('merge', 2.7, w => { rub(w, .002, .42, 300, 1500, .7, 1, { a: .8, p: 1 }); slap(w, .47, 1.3, 800); gong(w, .47, 1); for (let i = 0; i < 6; i++) thud(w, .55 + i * .08, .6); nya(w, 1.1, 'にゃあ…', .7, .85); }, { lv: .0427, hall: .4 });
+snd('bury', 2.2, w => { for (let i = 0; i < 31; i++) { const t = .004 + .04 * i * jit(.1); rub(w, t, .081, 3688, 1172, .72, .4 + .6 * nn(), { a: .15, p: 1.6, gr: 754, gd: 1 }); rub(w, t, .09, 362, 130, .6, 1.04 * (.5 + .5 * nn()), { lo: 1, a: .12, p: 2 }); } nya(w, 1.4, 'にゃぁ…', .4, .85); }, { lv: .0373, room: .3 });
+snd('sleep', 2.4, w => { snore(w, .002, .85, 1); snore(w, 1.2, .85, .9); }, { lv: .0357, room: .3 });
+snd('page', .42, w => { rub(w, .002, .35, 2338, 4889, .5, .96, { bow: 1, a: .69, p: 1, gr: 497, gd: 1 }); for (let i = 0; i < 27; i++) rub(w, .01 + .35 * nn(), .004 + .012 * nn(), 3985 * jit(.4), 2600, .8, 1.46 * nn(), { a: .1 }); }, { n: 2, lv: .0237 });
+snd('on', .3, w => suzume(w, .002, 1), { lv: .0238, room: .3 });
+snd('seal', .35, w => { hit(w, .002, [[150, .08, 1], [290, .06, .8], [520, .04, .5]], 1); rub(w, .002, .04, 1500, 500, .7, 1, { a: .03 }); }, { lv: .0388 });
+const S = {
+  write(t, n) { play('w' + t, 1, { pan: t === 3 ? 0 : -.25, rate: 1 + .02 * (n % 5) }); }, arrive(n, kind) { if (kind) play('thx'); play(n > 12 ? 'in2' : 'in', .9, { pan: .3, at: kind ? .1 : 0 }); }, tool() { play('tool', 1, { at: .05 }); },
+  season(k) { play('tear'); play('s' + k, 1, { at: .08 }); }, day(k) { play('tear', .8); if (k === 10) play('hanabi', .9, { at: .1 }); if (k === 14) play('kane', 1, { at: .1 }); },
+  result(r) { play(r.ed === 'win' ? 'win' : r.ed, 1, { at: .05 }); play('seal', 1, { at: .4 }); }, page() { play('page'); }, on() { play('on'); }
+};
+return {S,Au,SND};
+})();
+/* ============================================================
+   絵。にゃん太・すずめ・手紙は試作のまま。季節・かぶり物・道具を足した
+   ============================================================ */
+const teal='#076856',warm='#ef4436',paper='#fffdf0',tan='#dc8846';
+/* se:季節 0松の内 1寒中 2春 3夏 4秋 5年末  tool:道具 0筆 1両手 2しっぽも 3いも版 */
+let se=0,tool=0;
+function path0(a,b,d,f,w){for(const [col,z] of [[ink,w+6],[f,w]]){c.beginPath();c.moveTo(a[0],a[1]);c.quadraticCurveTo(b[0],b[1],d[0],d[1]);c.strokeStyle=col;c.lineWidth=z;c.stroke()}}
+function envelope(x,y,s,r=0,f=iv){
+ grp(x,y,r,s);rect(-28,-18,56,36,f,ink,2.6,3);poly([-27,16,0,-3,27,16],null,'#c48970',1.5);poly([-27,-15,0,5,27,-15],0,ink,2.3);dot(0,4,5.6,warm);text('〒',0,3,7,white);end()
+}
+function sparrow(x,y,s,a){
+ grp(x,y,a,s);let wing=sin(now*12);
+ path('M-26 -4L-62 -17L-53 -5L-60 0L-25 11Z','#76513e',ink,3);oval(1,0,36,27,'#c37b45',ink,3.5);
+ oval(12,6,25,19,iv);dot(18,-18,25,'#d88849',ink,3.5);oval(21,-12,21,18,iv);dot(29,-19,4,ink);dot(13,-10,6,'#955137');poly([40,-17,55,-11,39,-7],gold,ink,2.7);
+ grp(9,-38,.12);rect(-18,-16,40,21,red,ink,3,7);rect(-15,0,51,7,'#94372b',ink,2.5,4);text('〒',4,-8,13,white);end();
+ if(se===3){rect(4,-25,13,9,ink,ink,1,3);rect(22,-25,13,9,ink,ink,1,3);line(15,-21,24,-21,ink,2.6)}
+ if(se===5){for(const a of [-1,1]){path0([12+a*9,-52],[14+a*18,-62],[14+a*16,-76],'#8a5a30',3.4);path0([13+a*15,-63],[14+a*24,-66],[15+a*25,-72],'#8a5a30',3)}dot(54,-13,6,red,ink,2.4)}
+ grp(-11,-8,wing*.54);path('M4 9Q-33 21 -49 -15Q-53 -26 -41 -20Q-43 -32 -29 -22Q-18 -20 4 -4Z','#ad6033',ink,3);
+ line(-32,-10,-23,0,'#f2aa64',3);end();line(-14,14,-11,24,ink,4);line(2,13,6,22,ink,4);envelope(2,34,.9,-.12);end()
+}
+function sheep(x,y,s){
+ grp(x,y,.05,s);
+ for(let i=0;i<10;i++)dot(23*sin(i*PI/5),16*cos(i*PI/5),11,white,'#9b5241',2.4);
+ oval(0,0,27,20,white);oval(0,3,19,16,'#ffdb96','#985639',1.8);
+ for(let v of [-1,1]){dot(v*21,-5,9,'#e2a747','#985639',2.3);dot(v*21,-5,3,null,'#985639',1.8);dot(v*7,2,2.7,ink);oval(v*11,9,4,2,'#ff8577')}
+ q(-3,8,0,12,3,8,ink,2);end()
+}
+function mochi(x,y,z){
+ grp(x,y,.03,z);rect(-35,-5,70,14,'#b9502b',ink,2,2);oval(0,-12,34,14,white,ink,2.6);
+ oval(0,-30,25,13,white,ink,2.5);oval(0,-49,12,10,'#ff9123',ink,2);oval(8,-58,9,4,jade,ink,1.5,-.34);line(-28,-18,28,-18,red,4);dot(0,-18,6,gold,red,2);end()
+}
+function stack(x,y,n,s,sentSide=false){
+ grp(x,y,0,s);
+ let a=min(51,n);
+ for(let k=0;k<a;k++){
+ let u=sin(k*4)*7,r=sin(k*4.7)*.073;
+ grp(u+sin(k*.21)*7,-k*(n>32?6.2:7.2),r);rect(-44,-9,88,12,'#ffe4ae',ink,1.8,1);
+ poly([-44,-9,-33,-27,48,-27,44,-9],k%4===0?'#ffe2be':paper,ink,1.8);
+ if(k%3===0)line(-31,-4,-4,-4,'#d7a37a',1.3);
+ if(k===a-1){rect(-28,-23,12,10,red);for(let k=0;k<5;k++)rect(1+k*7,-24,5,5,0,red,1);if(sentSide)line(-8,-14,25,-14,ink,2)}
+ end()
+ }
+ end()
+}
+/* 筆 */
+function brush(){
+ rect(-10,-139,19,182,'#b95428',ink,3.6,5);rect(-5,-130,4,149,'#f6b446');rect(-11,-139,21,19,ink,ink,3.5,4);rect(-11,-121,22,6,gold,ink,2);rect(-12,22,23,22,'#2d3740',ink,2,3);rect(-12,28,23,6,gold,ink,2);
+ path('M-10 44Q-22 64 7 86Q23 64 10 44Z',iv,ink,3.5);path('M-10 56L-2 64L9 56L14 60Q10 81 8 93Q-8 75 -10 56Z',ink);
+}
+/* いも版。両手で持って、ドンと押す。顔が見えるように、胸の前で持つ */
+function imo(){const d=46*clamp((kick-.5)/.34)+2.5*sin(now*4)*(kick<.4);grp(0,d-6,.03*sin(sent*3));
+ path('M-72 -8Q-92 -34 -62 -46Q-10 -60 52 -50Q92 -42 78 -16L66 -2L-62 -2Z','#a8456f',ink,4.4);path('M-62 -34Q-20 -48 36 -42',null,'#d98bb0',6);for(const [x,y] of [[-40,-20],[30,-24],[58,-34],[-4,-26]])line(x,y,x+9,y-2,'#7c2c50',3);
+ rect(-66,-5,132,16,'#ffe9a6',ink,4,5);text('謹賀新年',0,3,12.5,red,110);
+ for(const k of [-1,1]){grp(k*76,-22,k*-.2);oval(0,0,25,22,paper,ink,3.8);line(-k*15,-7,-k*5,-7,ink,2.1);line(-k*15,4,-k*6,4,ink,2.1);end()}end();
+ if(kick>.55)for(const k of [-1,1])for(let i=0;i<3;i++)line(k*(104+i*8),52-i*17,k*(124+i*10),46-i*23,ink,4)}
+function cat(x,y,s,good=false,exhausted=false,sleep=false){
+ let t=sin(now*2.8),ang=good?-.055:sin(now*2.66)*.028+kick*.046;
+ let f='#fff4d9',ginger='#f99d36';
+ grp(x,y,ang,s);
+ path('M49 -38Q125 -17 114 -100Q108 -145 142 -154Q168 -158 166 -127Q139 -130 153 -91Q175 -13 81 15Z',ginger,ink,4);
+ q(134,-142,150,-147,154,-131,'#fff6da',14);if(tool>=2&&mode==='play'){grp(156,-134,.5+.35*sin(now*17)+kick*.7,.62);brush();end()}line(153,-86,137,-75,'#ba5f29',6);line(153,-63,139,-59,'#ba5f29',6);
+ path('M-86 -4Q-80 -109 0 -119Q84 -119 88 -1L90 33L-89 33Z','#317c88',ink,4);
+ poly([-44,-65,4,10,41,-64],iv,ink,3);line(6,4,0,28,ink,5);
+ grp(0,t*2+kick*5);
+ path('M-80 -113Q-102 -177 -84 -213Q-74 -228 -34 -176Q2 -187 34 -176Q78 -225 86 -210Q98 -190 81 -123Q111 -65 61 -43Q-2 -21 -64 -45Q-109 -66 -80 -113Z',f,ink,4.8);
+ path('M-79 -113Q-99 -179 -83 -211Q-76 -223 -36 -174L-20 -176Q-12 -132 -36 -108Q-56 -92 -90 -96Z',ginger);
+ path('M42 -172Q78 -222 85 -208Q95 -185 80 -117Q51 -126 42 -172Z','#32323a');
+ path('M-79 -154Q-86 -175 -78 -199Q-61 -190 -49 -167Z','#f38478',ink,2.5);
+ path('M73 -152Q83 -181 79 -198Q60 -186 53 -168Z','#f38478',ink,2.5);
+ for(let j of [-1,1]){grp(0,0,0,j,1);
+ oval(56,-84,18,9,'#ff9081');line(62,-82,68,-89,'#e05247',1.8);line(51,-81,56,-87,'#e05247',1.8);
+ line(77,-93,110,-98,ink,3.3);line(77,-83,111,-78,ink,3.2);line(74,-75,101,-63,ink,3.2);
+ if(sleep)q(16,-104,33,-90,50,-104,ink,5);
+ else if(good){q(16,-95,33,-123,46,-95,ink,5)}
+ else if(exhausted){line(17,-99,50,-103,ink,5);q(18,-96,32,-91,49,-94,'#764834',2.3)}
+ else if(kick>.56){poly([47,-116,22,-104,45,-99],0,ink,5)}
+ else{
+ oval(33,-105,16,19,white,ink,3.5);oval(29,-101,7.5,12,ink);dot(27,-105,2.6,white);line(13,-118,46,-133,ink,6);
+ }
+ end()}
+ path('M-7 -91Q0 -95 7 -91Q0 -78 -7 -91Z','#ea6350',ink,2.4);
+ if(exhausted){q(-13,-64,1,-80,14,-64,ink,4)}
+ else{path('M-13 -78Q0 -72 13 -78Q13 -54 0 -53Q-11 -55 -13 -78Z','#862533',ink,3.4);q(-7,-62,0,-68,7,-63,'#ff9380',5);q(-24,-80,-9,-72,0,-86,ink,3);q(0,-86,11,-72,24,-80,ink,3)}
+ if(se===3&&!good&&!sleep){
+ for(let a of [-1,1]){grp(0,0,0,a,1);path('M8 -116L60 -120Q61 -82 35 -86Q10 -85 8 -116Z',ink,ink,3);line(19,-95,32,-113,'#8794a0',5);end()}line(-13,-111,12,-111,ink,5)
+ }
+ if(!good&&!sleep){grp(0,sin(now*4)*3);path('M-68 -126Q-85 -107 -76 -101Q-55 -96 -68 -126Z','#68dbf1',ink,2.8);dot(-72,-108,2.5,white);end()}
+ path('M65 -155Q89 -192 124 -177L107 -165L123 -152L76 -146L103 -124L91 -120L69 -140Z','#ef4933',ink,3.5);
+ path('M-90 -160Q2 -176 90 -157L86 -130Q6 -147 -87 -131Z',paper,ink,4);
+ dot(1,-151,12,warm);
+ hat();
+ end();
+ path('M-57 -48Q0 -25 58 -48L54 -32Q5 -10 -54 -32Z',red,ink,3.6);dot(0,-25,14,gold,ink,3);line(-11,-24,11,-24,ink,2.3);line(0,-21,0,-15,ink,2.5);dot(0,-17,3,ink);end()
+}
+function hands(x,y,s){
+ grp(x,y,0,s);if(tool===3){imo();end();return}
+ path('M-67 -38Q-98 -37 -131 -9L-113 19Q-71 10 -56 -5','#298996',ink,4);
+ if(tool>0){grp(118-kick*10,4+kick*8,.36-.17*kick+.05*sin(sent*2),-1,.84);brush();oval(-7,-1,26,21,paper,ink,3.7);line(17,-6,6,-6,ink,2.1);line(16,4,7,4,ink,2.1);end()}else{
+ grp(108,11+kick*3,.25);
+ rect(-13,-30,44,59,'#298996',ink,4,19);oval(0,17,25,21,paper,ink,3.9);line(0,28,2,37,ink,2);line(-10,26,-11,34,ink,2);end()}
+ let u=kick,swing=mode==='title'?sin(now*3):sin(sent*2);
+ grp(-118+u*10+swing*3,4+u*8,(-.32+.17*u)+swing*.041,1,.84);
+ brush();
+ oval(-7,-1,26,21,paper,ink,3.7);line(17,-6,6,-6,ink,2.1);line(16,4,7,4,ink,2.1);
+ end();end()
+}
+/* ============================================================
+   季節。背景・降ってくる物・かぶり物が、年賀状の遅れぐあいで変わっていく
+   ============================================================ */
+const SKY=[['#f74738','#fa7960','#ffcb80','#ffcb7650'],['#2a6cae','#74b2dd','#e2f2fa','#ffffff3a'],['#ef7695','#f8aebf','#ffeccf','#fff2c84a'],['#0a97b0','#49cbc0','#fff1a6','#fff6b04a'],['#b83d1c','#e8862f','#ffdd8f','#ffe0a048'],['#172352','#384a90','#d9b063','#ffe9a830']];
+const WALL=[['#f8d795','#ffedd1','#df9e67'],['#bfdcee','#f2fafe','#8fb4cc'],['#ffd9dc','#fff4ea','#e2a0a8'],['#55c7bd','#d8f7dc','#62b59a'],['#f2b45c','#ffe9bd','#c98540'],['#2c3b78','#46559c','#7a89c4']];
+/* 窓の外 */
+function outside(y,k){
+ if(se===1){rect(0,y-146,400,150,'#cfe8f6');for(let i=0;i<5;i++)oval(i*105-6,y-8,86,48+i%2*14,white,'#a9cfe4',2);grp(47,y-10,.03*sin(now*2),.9);dot(0,-12,27,white,ink,3);dot(0,-49,19,white,ink,3);dot(-6,-52,2.6,ink);dot(7,-52,2.6,ink);poly([2,-48,18,-44,2,-42],'#ff8a2b',ink,1.6);path('M-16 -62L-10 -84L12 -84L16 -62Z',red,ink,2.6);end()}
+ if(se===2){rect(0,y-146,400,150,'#dff3f4');for(let i=0;i<9;i++)oval(i*50-6,y-8,44,26,'#9ed08a');for(const [x,z] of [[36,1],[372,1.1]]){rect(x-6,y-76*z,12,80*z,'#8a5a3a',ink,2.6);for(let i=0;i<7;i++)dot(x+cos(i*.9)*34*z,y-92*z+sin(i*.9)*24*z,23*z,'#ffb3c6',ink,2.4);for(let i=0;i<7;i++)dot(x+cos(i*.9)*34*z,y-92*z+sin(i*.9)*24*z,20*z,'#ffb3c6');dot(x,y-92*z,30*z,'#ffc9d6')}}
+ if(se===3){rect(0,y-146,400,150,'#7fd3ee');for(const [x,z] of [[30,1],[360,1.25]])for(let i=0;i<6;i++)dot(x+i*17*z-40*z,y-44-20*z*abs(sin(i*1.3+1)),24*z,white);rect(0,y-34,400,40,'#2f9fc4');for(let i=0;i<7;i++)q(i*62-10,y-20,i*62+10,y-10,i*62+32,y-20,'#bdeef5',3);for(const x of [22,68]){line(x,y,x,y-46,'#2f8a4a',6);for(let i=0;i<9;i++)oval(x+cos(i*.7+now*.3)*17,y-56+sin(i*.7+now*.3)*17,9,6,gold,ink,1.6,i*.7+now*.3);dot(x,y-56,12,'#7a4a20',ink,2.4)}}
+ if(se===4){rect(0,y-146,400,150,'#ffcf86');for(let i=0;i<6;i++)oval(i*82-4,y-6,66,46+i%3*13,['#d9632b','#c23b2a','#e3a02f'][i%3],ink,2);for(let i=0;i<9;i++){const x=i*11+4,w=sin(now*1.6+i)*5;line(x,y,x+w,y-54-i%3*9,'#b98a3c',2.6);oval(x+w+3,y-62-i%3*9,4.6,14,'#fff0c4',ink,1.4,.4)}}
+ if(se===5){rect(0,y-146,400,150,'#1c2a5e');for(let i=0;i<22;i++)star(i*47%400,y-136+i*31%90,2+i%3,iv,now*.5+i);for(let i=0;i<5;i++)oval(i*105-6,y,86,34+i%2*10,'#dfeaf5',ink,2);const x=44;for(const [w,h] of [[36,0],[29,28],[21,54]])poly([x-w,y-14-h,x,y-62-h,x+w,y-14-h],'#1f7a55',ink,3);for(let i=0;i<9;i++)dot(x-22+i*17%44,y-22-i*11%66,4,(floor(now*3)+i)%2?gold:'#ff6b57',ink,1.4);star(x,y-120,11,gold,now)}
+}
+/* 上からぶら下がるもの。k は今の日付の段 */
+function hang(s,k){
+ const y=204;
+ if(se===1)for(let i=0;i<21;i++){const x=i*20+3,h=18+i*37%31;poly([x-9,y-14,x+9,y-14,x+1,y+h],'#e6f6ff','#8bbfdc',2)}
+ else if(se===2){for(const m of [1,-1]){grp(m>0?0:400,y+4,0,m,1);path('M-8 -8Q50 4 96 46Q108 60 128 58',null,'#7a4a34',7);for(const [x,v,r] of [[12,-2,13],[34,8,10],[52,10,15],[74,26,12],[90,48,15],[116,60,11],[30,28,10]])ume(x,v,r,'#ffc2d2','#e8567f',x);end()}
+  if(k===8)for(let i=0;i<2;i++){const x=250+i*18,v=y+34+i*38,w=7*sin(now*5+i);path0([x+126,v-22],[x+118,v-20],[x+104,v-10],'#d9c08a',2);grp(x-14,v+w,.05*sin(now*5+i));path('M104 -14Q52 -23 16 -13L-14 -22L-4 0L-14 22L16 13Q52 23 104 14Q116 0 104 -14Z',i?'#e8473a':'#2c4a86',ink,3.4);dot(90,-4,8,white,ink,2.6);dot(91,-4,3.6,ink);for(let j=0;j<3;j++)q(66-j*17,-13,56-j*17,0,66-j*17,13,'#ffffffb8',3);end()}}
+ else if(se===3){for(const [x,l,f] of [[64,26,'#ff7d6b'],[338,16,'#5a9cff']]){const a=.14*sin(now*2.3+x);grp(x,y-10,a);line(0,0,0,l,ink,2);path('M-20 '+(l+22)+'Q-22 '+l+' 0 '+l+'Q22 '+l+' 20 '+(l+22)+'Z','#d8f6ff',ink,3);dot(-6,l+12,4,f);dot(7,l+14,4,f);line(0,l+22,0,l+42,ink,1.6);rect(-8,l+40,16,30,white,ink,2.2,2);line(0,l+46,0,l+64,f,3);end()}
+  if(k===10)for(let j=0;j<3;j++){const u=(now*.8+j*.37)%1,x=[110,290,200][j],v=[262,250,232][j];c.globalAlpha=clamp(2-2*u);for(let i=0;i<14;i++){const a=i*TAU/14,r=12+52*out3(u);line(x+cos(a)*r*.6,v+sin(a)*r*.6,x+cos(a)*r,v+sin(a)*r,[gold,'#ff6b8a','#fffef1'][j],4)}c.globalAlpha=1}
+  if(k===9){for(let i=0;i<6;i++){const x=150+i*21,w=sin(now*2+i)*4;line(x,y-12,x+w,y+14+i%3*9,'#2f8a4a',3);grp(x+w,y+16+i%3*9,w*.02);rect(-7,0,14,32,['#ff8a8a','#ffd95a','#8fd0ff','#b7e08a'][i%4],ink,2.2,1);line(0,6,0,26,ink,1.6);end()}}}
+ else if(se===4){for(const m of [1,-1]){grp(m>0?0:400,y+2,0,m,1);path('M-8 -8Q44 2 88 40',null,'#6b3d24',7);for(const [x,v,r] of [[14,2,15],[36,16,12],[56,14,17],[78,38,15],[30,38,12]])leaf(x,v,r,['#d8382a','#ef7d22','#f2b33a'][(x+v|0)%3],x);end()}}
+ else if(se===5){for(let i=0;i<17;i++){const x=i*25,v=y-6+20*abs(sin(i*PI/4)),on=(floor(now*2.6)+i)%3;if(i<16)q(x,v,x+12,v+7,x+25,y-6+20*abs(sin((i+1)*PI/4)),ink,2.4);dot(x,v+8,on?7:8.4,['#ff5a4d',gold,'#4fd29a','#5aa6ff'][i%4],ink,2.2);if(!on)dot(x,v+8,13,'#fff6b055')}}
+}
+function leaf(x,y,r,f,a=0){grp(x,y,a,r/14);path('M0 -15L4 -6L13 -9L9 0L15 6L5 7L3 14L0 9L-3 14L-5 7L-15 6L-9 0L-13 -9L-4 -6Z',f,ink,1.8);end()}
+/* 降ってくるもの */
+function fall(B){
+ for(let i=0;i<20;i++){let v=se===3?46:se===1||se===5?34:28,x=((i*79+now*14)%460)-30,y=(i*117+now*(v+i%5*6))%(B-60);if(x>80&&x<320&&y>B-390)continue;
+  if(se===1||se===5)dot(x+8*sin(now+i),y,2.6+i%3*1.3,'#ffffffe8');
+  else if(se===2){grp(x+12*sin(now*1.3+i),y,now*1.4+i);oval(0,0,6,3.6,'#ffd3de','#e98aa5',1.2);end()}
+  else if(se===4)leaf(x+16*sin(now*1.2+i),y,8+i%3*2,['#d8382a','#ef7d22','#f2b33a'][i%3],now*1.5+i);
+  else if(se===3){if(i%3===0)star(x,y,6,iv,now+i)}
+  else if(i%4===0)star(x,y,7,gold,now*.72);else{grp(x,y,now*1.6+i);rect(-4,-2,10,6,i%3?'#ffd660':iv);end()}}
+}
+function room(B,s,v,k){sheet('room',[se,k,v,B.toFixed(1),s.toFixed(3)].join(),12,()=>paintRoom(B,s,k));fall(B);if(v)hang(s,k);desk(B,s)}
+function paintRoom(B,s,k){
+ const p=SKY[se],w=WALL[se];rect(0,0,400,H,grad(0,H,p[0],p[1],p[2]));sunburst(200,B-210*s,900,p[3],sin(now*.25)*.03,21);
+ if(se===4&&k===11){dot(316,B-300*s,58*s,'#fff3b0');grp(316,B-296*s,0,.62*s);oval(-8,6,20,15,'#e8cf7a');dot(12,-8,13,'#e8cf7a');oval(8,-30,5,15,'#e8cf7a',0,0,-.15);oval(20,-28,5,15,'#e8cf7a',0,0,.2);end()}
+ let y=B-144*s;
+ if(se)outside(y+34,k);
+ grp(0,y);if(!se)rect(0,-146,400,180,w[0],ink,3);
+ for(let a of [0,1,2,3]){if(se&&(a===0||a===3))continue;rect(a*109-14,-138,101,146+(se?26:0),w[1],'#733633',3,3);for(let i=0;i<4;i++){line(a*109+12+i*24,-136,a*109+12+i*24,se?30:0,w[2],2);line(a*109-12,-129+i*34,a*109+85,-129+i*34,w[2],2)}}
+ for(let j of [0,-146]){rect(-5,j-4+(j||!se?0:28),410,11,'#9a4c31',ink,2.4)}
+ if(!se)for(let i=0;i<2;i++){grp(i?400:0,-154,0,i?-1:1,1);path('M-8 22Q34 13 68 -18Q93 -23 113 -53',null,'#743e31',5);poly([42,-1,39,-26,49,-38],null,'#743e31',4);for(let a of [[9,5,15],[36,-10,10],[48,-38,12],[79,-26,17],[102,-42,11]])ume(...a,iv,red,.5);end()}
+ if(se===1||se===5)for(let i=0;i<9;i++)oval(i*50,-151,32,9+i%3*3,white,'#a9cfe4',1.6);
+ end();
+}
+function desk(B,s){
+ rect(0,B-119*s,400,121*s,grad(B-120*s,B,'#da763a','#eea457'),ink,3);
+ for(let i=0;i<14;i++){let x=i*157%482-50,y=B-(i*37%113)*s;line(x,y,x+50,y,'#b45b385c',1.6)}
+}
+/* にゃん太のかぶり物。日付ごとに変わる */
+function hat(){
+ const k=min(14,step);if(mode==='title'||k<5)return;grp(0,-172,.02*sin(now*5)+kick*.05);
+ if(k===5){path('M-14 0Q-20 -30 2 -31Q24 -30 18 0Z','#ff9a26',ink,3.4);oval(10,-32,11,5,jade,ink,2.4,-.4)}
+ else if(k===6){path('M-42 6Q-44 -44 0 -46Q44 -44 42 6Z','#4a86c8',ink,4);for(let i=-28;i<36;i+=14)line(i,2,i*.7,-38,'#ffffff66',3);rect(-48,-4,96,17,white,ink,3.4,8);dot(0,-50,13,white,ink,3.4)}
+ else if(k===7){path0([-46,8],[0,18],[46,8],'#3f9d5a',5);for(const [x,y,r] of [[-27,0,16],[27,0,16],[0,-9,20]]){dot(x,y,r*1.12,ink);ume(x,y,r,'#ff5f8c','#ffe27a',x)}}
+ else if(k===8){path('M-58 12Q-34 -12 -62 -40Q-24 -26 0 -62Q24 -26 62 -40Q34 -12 58 12Z','#f4efe0',ink,4);line(0,-56,0,8,'#b9ae92',2.6);line(-40,-4,40,-4,'#b9ae92',2);poly([-9,-8,0,-30,9,-8],gold,ink,2.6)}
+ else if(k===9){star(0,-26,34,ink,now*.6);star(0,-26,28,gold,now*.6);rect(-24,-4,13,28,'#ff8a8a',ink,2.4);rect(12,-4,13,28,'#8fd0ff',ink,2.4)}
+ else if(k===10){oval(0,6,92,17,'#f2cf6b',ink,4);path('M-46 4Q-44 -44 0 -46Q44 -44 46 4Z','#f2cf6b',ink,4);rect(-46,-9,92,13,red,ink,3);for(let i=0;i<4;i++)q(-34+i*18,-14,-28+i*18,-34,-14+i*13,-38,'#cfa23e',2)}
+ else if(k===11){rect(-34,2,68,9,'#c98540',ink,3,2);for(const [x,y] of [[-19,-8],[0,-8],[19,-8],[-10,-24],[10,-24],[0,-40]])dot(x,y,11.5,white,ink,2.8)}
+ else if(k===12){oval(0,6,66,13,'#3d2a55',ink,4);path('M-38 4Q-10 -30 8 -74Q22 -58 14 -48Q28 -22 38 4Z','#3d2a55',ink,4);rect(-33,-10,68,12,'#ff8a2b',ink,3);rect(-7,-12,16,15,gold,ink,2.6)}
+ else if(k===13){path('M-52 6Q-40 -50 14 -54Q58 -52 74 -10Q54 -26 46 6Z',red,ink,4);rect(-60,-4,114,20,white,ink,3.6,10);dot(74,-6,13,white,ink,3.4)}
+ else{path('M-44 -30Q-38 10 0 12Q38 10 44 -30Z','#22375f',ink,4);oval(0,-30,44,12,'#e8c27a',ink,3.6);for(let i=0;i<4;i++)q(-28+i*13,-30,-20+i*13,-40,-12+i*13,-29,'#a9764a',3.4);dot(18,-32,9,white,ink,2);dot(18,-32,4,'#ff8a9a');path0([-10,-34],[-26,-58],[-38,-78],'#c9563f',3);path0([-2,-34],[-14,-62],[-22,-84],'#c9563f',3)}
+ end()
+}
+/* ============================================================
+   遊びの本体。返事を書くと、お礼の年賀状が増える。その理不尽さはそのまま
+   ============================================================ */
+/* 日付の段。W は、その日に届く枚数（試作より多い） */
+const DAYS=[1,2,3,5,7,8,20,62,125,188,227,268,304,358,365,366],W=[12,6,7,8,8,8,8,8,9,11,12,14,16,24,33,0],SE=[0,0,0,0,0,1,1,2,2,3,3,4,4,5,5,5];
+/* 書いた枚数が増えると、筆が乗って1タップで何枚も書ける */
+const TOOL=[[0,1],[20,2],[38,3],[58,10]],TOOLS=['','両手書き！','しっぽも参戦！','いも版、解禁！'];
+const SEASON=['松の内','寒中','春','夏','秋','年末'],ENTER=['','寒中見舞いに突入！','もう、春！','もう、夏！','もう、秋！','もう、年末！？'];
+const FROM=[[],['親せき','会社一同'],['小学校の先生','町内会'],['元・上司一同','美容室'],['歯医者さん','謎の親せき'],['お隣の犬','七草がゆの会'],['知らない同級生','遠い親せき'],['おひな様','おだいり様'],['屋根の鯉のぼり','去年の自分'],['織姫さま','彦星さま'],['夏のサンタ','海の家'],['月のうさぎ','猫の集会'],['かぼちゃ一同','通りすがりの猫'],['サンタさん','お歳暮のハム'],['年末の駆け込み組','来年の自分']];
+const HEAD=['謹　賀　新　年','謹　賀　新　年','謹　賀　新　年','謹　賀　新　年','謹　賀　新　年','寒 中 見 舞 い','寒 中 見 舞 い','余寒見舞い（春）','端 午 の お 祝 い','七 夕 の 短 冊','残 暑 見 舞 い','お 月 見 だ よ り','ハロウィンカード','メリークリスマス','よ い お 年 を','２０２７ ＋ ２０２８'];
+/* 言い訳。日がたつほど苦しくなる */
+const SORRY=[['今年もよろしく！','あけましておめでとう！'],['昨日出すつもりでした','元日は寝ておりました'],['ポストが遠くて…','三が日は肉球休みで…'],['筆が冬眠しており…','正月が急に来まして'],['猫の手も借りたくて','この猫、私です。'],['まだ松の内の気分です','郵便番号を探しており'],['一月中はセーフかと…','初夢が長引きまして'],['おひな様の裏にありました','花粉で前が見えません'],['鯉のぼりに食べられて','桜の塩漬けを添えて'],['願いごと：年賀状の完筆','天の川に流されました'],['猛暑の折、寒中です。','夏休みの宿題でした'],['うさぎに頼んであります','紅葉と一緒に届く頃…'],['お年玉か、いたずらか！','読書の秋で…（未読）'],['サンタに託しました','次の干支と打ち合わせ中'],['ほぼ元日です。','あと数時間で間に合います'],['二年分まとめて失礼！']];
+const SIGN=['筆不精　にゃん太','寒がり　にゃん太','花粉症　にゃん太','夏バテ　にゃん太','食べすぎ　にゃん太','年末進行　にゃん太'],MUTTERS=['また来たにゃ…','今さら感がすごい','春ですにゃ…','あっつ…','食欲が勝つにゃ','年、変わるにゃ…'];
+const WRITE=['年賀状を書く！','寒中見舞いを書く！','春のおわびを書く！','夏のおわびを書く！','秋のおわびを書く！','年末のおわびを書く！'];
+/* n:称号（｜は切手帳での改行） m:切手の一文字 k:色 h:隠し */
+const TITLES=[['秒速の|筆さばき','速',0],['松の内の|仕事人','松',0],['寒中の|申し訳職人','寒',1],['春一番の|言い訳王','春',2],['鯉のぼり便の|常連','鯉',2],['短冊の|代筆屋','星',3],['真夏の|雪だるま','夏',3],['月見の|筆まめ','月',4],['かぼちゃの|配達員','秋',4],['聖夜の|郵便屋','聖',5],['年末|滑り込み名人','滑',5],['百枚返しの|大御所','百',6],['二刀流の|書道家','両',6],['しっぽ筆の|家元','尾',6],['いも版の|印刷王','版',6],['寝正月の|達人','寝',7],['年越しの|筆不精','積',7],['越年の|大先生','越',7],['あと一筆の|仙人','惜',7],['猫型|プリンター','刷',0,1],['滑り込みの|一枚','刻',1,1],['文通の|鉄人','鉄',5,1],['一年中が|正月の猫','年',2,1],['自己ベスト|更新中','新',3,1]].map(([n,m,k,h=0])=>({n:n.replace('|',''),b:n.split('|'),m,k,h}));
+const BYDAY={2:0,3:0,5:1,7:1,8:2,20:2,62:3,125:4,188:5,227:6,268:7,304:8,358:9,365:10};
+let sent=0,stock=12,step=0,day=1,inflow=0,letters=[],headline='',rush=0,clock=0,stamp=0,over=false,mergeAt=0,taps=0,fake=0,big=null,sorry='',from=[],nudge=0;
+const due=()=>step<5?1:.95,power=()=>TOOL[tool][1];
+function resetGame(){sent=step=clock=rush=tool=se=taps=fake=stamp=inflow=0;stock=12;day=1;letters=[];over=false;big=null;headline='年賀状が12枚届いた！';sorry=pick(SORRY[0]);from=FROM.map(a=>a.length?pick(a):'');bag.plays=(bag.plays||0)+1;keep()}
+const startLog=()=>({}),titleControls=()=>{},toggleHard=()=>{};
+function post(x,y,way,i=0){letters.push({x,y,way,t:-i*.035,r:rnd(-.24,.24),z:rnd(.82,1.13)})}
+function arrival(n,who,kind=0){
+ stock+=n;inflow=1;rush=.95;headline=who+'　＋'+n+'枚！';for(let i=0;i<min(6+(n>9?2:0)+(n>20?3:0),n);i++)post(38+i*6,H*.36,1,i);S.arrive(n,kind)
+}
+/* 日めくりが破れて飛ぶ */
+function tear(n){if(still)return;for(let i=0;i<n;i++){const t=rnd(.7,1.15);fx.push({kind:3,x:180+rnd(-20,20),y:40,vx:rnd(-230,230),vy:rnd(120,330),life:t,t,a:rnd(-.4,.4),w:rnd(-7,7),d:i?1+floor(Math.random()*28):day,draw:p=>{rect(-15,-18,30,36,white,ink,2,2);rect(-15,-18,30,9,red,ink,2,2);text(String(p.d>31?'':p.d||''),0,5,15,ink,26)}})}}
+function act(){
+ if(over)return;taps++;const p=power(),m=min(p,stock),b=sent;sent+=m;stock-=m;stamp=1;for(let i=0;i<min(6,m);i++)post(192+rnd(-10,10)*(m>1),H-216,-1,i);if(m>1)letters[letters.length-1].n=m;spark(215,H-210,tool===3?11:5);S.write(tool,taps);
+ if(b<4&&sent>=4)arrival(4,'お返事ありがとう',1);if(b<13&&sent>=13)arrival(5,'住所、全員に教えたよ',1);
+ const trick=!fake&&stock<=1;if(trick){fake=1;arrival(5,'お返事へのお返事',1)}      // あと1枚、のところで来る
+ const t=TOOL.filter(a=>sent>=a[0]).length-1;if(t>tool&&stock>0){tool=t;big={t:0,d:1.05,a:TOOLS[t],b:'１タップ '+['','２','３','10'][t]+'枚',f:jade};S.tool(t)}
+ if(trick)big={t:0,d:1.1,a:'お返事の、お返事！',b:'終わったと思ったら ＋５枚',f:'#b83328'};
+ if(stock<=0){stock=0;wrap(false)}
+}
+function update(dt){
+ rush=max(0,rush-dt);inflow=max(0,inflow-dt*2.3);clock+=dt;if(big&&(big.t+=dt)>=big.d)big=null;
+ if(clock>=due()){
+  clock-=due();step++;day=DAYS[step];if(day===366){wrap(true);return}
+  sorry=pick(SORRY[step]);const turn=SE[step]!==se;se=SE[step];tear(turn?7:1);arrival(W[step],from[step]);if(turn){big={t:0,d:1.1,a:ENTER[se],b:dateText(day),f:'#b83328'};S.season(se)}else S.day(step)
+ }
+}
+function dateText(d){if(d>=366)return '翌年１月１日';let m=1;for(let l of [31,28,31,30,31,30,31,31,30,31,30,31]){if(d<=l)break;d-=l;m++}return m+'月'+d+'日'}
+function wrap(late){
+ over=late;mergeAt=now;big=null;const time=elapsed+clamp((performance.now()-last)/1000,0,.1),ti=[],i=min(15,step);
+ const ed=!late?'win':sent<5?'sleep':stock>=100?'bury':'merge';let up=false;
+ if(late){bag.row=0;ti.push(ed==='sleep'?15:ed==='bury'?16:stock<=12?18:17)}
+ else{
+  bag.row=(bag.row||0)+1;up=!bag.fast||time<bag.fast-.004;const had=!!bag.fast;if(up){bag.fast=time;bag.fastDay=dateText(day);bag.ups=had?(bag.ups||0)+1:0}else bag.ups=0;
+  if(taps/max(.3,time)>=10)ti.push(19);if(step&&due()-clock<.14)ti.push(20);if(bag.row===5||bag.row>5&&!bag.got.includes(21))ti.push(21);if(bag.ups>=3)ti.push(23);
+  ti.push(BYDAY[day]===undefined?0:BYDAY[day]);if(sent>=100)ti.push(11);if(tool)ti.push(11+tool);const all=new Set([...bag.got,...ti]);if([0,1,2,3,4,5,6,7,8,9,10].every(k=>all.has(k))&&!bag.got.includes(22))ti.unshift(22)
+ }
+ const F=bag.fast?bag.fast.toFixed(1)+' 秒':'まだなし',head=late?{merge:'２年分、合体！',bury:'年賀状に、埋もれた。',sleep:'寝てたら、来年。'}[ed]:day<=7?'年賀状、完封！':day<=31?'寒中、完筆！':day===358?'聖夜に、完筆！':day===365?'大晦日、セーフ！':SEASON[se]+'に、完筆！';
+ const grade=late?{merge:'未返信の'+stock+'枚に、翌年の年賀状を合体。',bury:'未返信'+stock+'枚。にゃん太が見つかりません。',sleep:'こたつから出たら、新年でした。'}[ed]:dateText(day)+'、未返信ゼロ。お疲れさま！';
+ const joke=late?{merge:'「昨年も今年もよろしく」で解決。',bury:'掘り出したら、返事をします。',sleep:'届いた年賀状は、布団にしました。'}[ed]:{1:'まだ元日です。郵便屋さんも寝ています。',2:'郵便屋さんが逃げていった。',3:'郵便屋さんが逃げていった。',5:'こたつから一歩も出ずに天下統一。',7:'七草がゆが、おいしい。',8:'ペンだこにもお年玉をあげたい。',20:'おもちは、とっくに固い。',62:'おひな様まで返事を待っていた。',125:'かしわ餅が、年賀の味。',188:'短冊に「来年は早く」と書いた。',227:'寒中見舞い、半袖で書きました。',268:'月では、もう配達済み。',304:'お年玉を用意して待つ、ハロウィン。',358:'サンタに「先に寝て」と言われた。',365:'次の年賀状、もう売ってます。'}[day];
+ finishGame({ed,head,grade,joke,good:!late,titles:ti,sent,stock,time,i,up,rows:late?[['返信した枚数',sent+' 枚',taps+' タップ'],['未返信',stock+' 枚','来年へ持ちこし'],['最速完筆',F,bag.fast?bag.fastDay:'返し終えると記録']]:[['返信した枚数',sent+' 枚',taps+' タップ'],['返し終わった日',dateText(day),day+'日目'],['完筆タイム',time.toFixed(1)+' 秒',up?'自己ベスト更新！':'自己ベスト '+F,up]],log:{ending:ed,day,sent,left:stock,taps,sec:+time.toFixed(2),title:TITLES[ti[0]].n}})
+}
+function report(){
+ const r=result;return '『'+nameOfGame+'』\n'+(r.good?dateText(day)+'に、返し終わった！（'+r.sent+'枚・'+r.time.toFixed(1)+'秒）':r.head+'（返信'+r.sent+'枚・未返信'+r.stock+'枚で翌年へ）')+'\n称号「'+r.rank.n+'」\n最後の言い訳「'+sorry+'」\n'+(bag.fast?'最速完筆 '+bag.fast.toFixed(1)+'秒（'+bag.fastDay+'）／':'')+'切手 '+bag.got.length+'/'+TITLES.length+'\n'+r.joke+here()
+}
+const row=()=>[{id:'copy',x:27,w:206,t:'結果をコピー'},{id:'book',x:241,w:132,sub:'切手帳',t:bag.got.length+' ／ '+TITLES.length}];
+function card(x,y,s,v){
+ grp(x,y,-.045,s);rect(-114,-56,231,116,'#92422e',ink,3,5);rect(-116,-61,232,116,paper,ink,3.4,5);rect(-109,-54,218,102,null,['#d59948','#7fb0d2','#ef9db0','#4fb8b0','#d98a3c','#5a6ab0'][se],1.7,3);
+ if(!v){
+  dot(-61,-10,31,warm);sheep(-57,-6,.99);
+  text('２０２７',-65,33,13,red);thick('謹賀新年',34,-10,31,'#ca3028',141);
+  line(-31,14,98,14,'#d59542',2);text('今年もよろしく！',34,32,13,ink,130);
+  ume(91,-33,12,red);ume(-96,34,8,'#f5967f','#fff8da');
+ }else{
+  const f=[red,'#2f6fae','#d9477a','#0b8794','#b8461e','#37458f'][se];text(HEAD[step],0,-28,18,f,166);for(const k of [-91,91]){if(se===0)ume(k,-29,9,red);else if(se===2)ume(k,-29,9,'#ff9db6','#ffe27a');else if(se===4)leaf(k,-29,10,'#d8382a');else star(k,-29,9,se===3?'#ffb52e':f,now)}line(-95,-7,95,-7,'#d79458',1.4);
+  /* 言い訳は、筆や判子に隠れない幅で書く */
+  const two=tool===1||tool===2;thick(sorry,two?0:7,14,19,ink,two?164:188);
+  text(SIGN[se],12,37,10,'#94735b',145);
+ }
+ end()
+}
+/* 結末ごとの絵 */
+function epilogue(){
+ const u=clamp((H-498)/302,.51,1.18),h=H-489,e=result.ed;
+ if(e==='sleep'){grp(200,h-24*u,0,u);for(const [x,y,r] of [[-150,-6,-.2],[150,-2,.3],[-118,16,.1],[128,18,-.1]])envelope(x,y,1.3,r);end();cat(200,h+6*u,u,false,false,true);grp(200,h-14*u,0,u);path('M-170 -34Q0 -62 170 -34L186 44L-186 44Z','#d9483b',ink,5);for(let i=-3;i<4;i++)ume(i*50,-14+i%2*13,13,iv,gold,i);path('M-172 -36Q0 -64 172 -36L174 -20Q0 -48 -174 -20Z',iv,ink,4);end();for(let i=0;i<3;i++){const k=(now*.45+i*.33)%1;c.globalAlpha=1-k;thick('Z',290+k*40+i*7,h-(170+k*90)*u,17+i*7,ink);c.globalAlpha=1}return}
+ if(e==='bury'){cat(200,h+74*u,u*.96,false,true);for(let i=0;i<46;i++){const x=i*83%430-14,y=h-(118-abs(x-200)*.17-i%7*19)*u;envelope(x,y+30*u,1.15*u,sin(i*7)*.7)}grp(318,h-206*u,.08+.05*sin(now*5));rect(-52,-18,104,36,white,ink,3,9);text('たすけて',0,0,17,red);line(0,18,0,64*u,'#8a5a30',7);end();return}
+ cat(200,h-29*u,u,!over,over);
+ if(over){
+  let a=125*(1-clamp((now-mergeAt)*1.9))**2;envelope(200-44-a,h-29*u,1.86,-.2);envelope(200+44+a,h-29*u,1.86,.2);
+  if(now-mergeAt>.48){let t=1+.25*clamp(1-(now-mergeAt-.48)*5);grp(200,h-29*u,-.065,t);rect(-99,-19,198,38,gold,ink,3,10);thick('２年分 まとめて投函',0,0,18,ink,184);end()}
+ }else{envelope(204,h-30*u,1.94*u,-.05);star(112,h-77*u,14,gold);star(295,h-124*u,16,gold)}
+ sparrow(52,h-120*u,.74,.07);if(!se)mochi(345,h,1.10)
+}
+function draw(){
+ let res=mode==='result',title=mode==='title',B=H-140,s=clamp((B-192)/435,.75,1.13);if(title){se=0;tool=0}
+ room(res?H-420:B,s,!title&&!res,step);
+ if(res){epilogue();resultBoard();return}
+ const Y=B-124*s;
+ if(title)for(let i=0;i<5;i++){let x=[41,355,117,277,377][i],y=[244,207,316,318,366][i]+sin(now*2+i*5)*7;if(i>1&&H<780)continue;envelope(x,y,.94+.12*sin(i*7),sin(now*1.3+i)*.3+i*.53)}
+ /* 手紙の山は、枚数が変わったときだけ描き直す */
+ sheet('stack',[title?'t':stock,min(26,sent>>1),Y.toFixed(1)].join(),0,()=>{
+  stack(357,Y+29*s,title?23:stock,.94);if(!title&&stock>23)stack(397,Y+27*s,stock-15,.85);if(!title&&stock>60)stack(322,Y+34*s,stock-52,.8);
+  if(sent>6||title)stack(33,Y+46*s,title?7:min(26,sent/2),.87,true)
+ },true);
+ if(title)mochi(350,Y-147*s,1.1*s);
+ cat(191,Y,s,false,!title&&step>5&&kick<.22);
+ card(194,B-57*s,min(1.07,s*.965),!title);
+ hands(191,Y,s);
+ let by=title?B-342*s:B-327*s;sparrow(52+sin(2.1*now)*9,by+sin(now*3)*8,.91*s,.14+.1*sin(2.3*now));
+ if(!title){
+  if(B-375*s>231&&step>0&&inflow<=0&&!big)bubble(MUTTERS[se],216,B-(step>=12?394:374)*s,161,.034);
+  for(let e of letters){e.t+=dtDraw;if(e.t<=0)continue;let u=clamp(e.t/.41);
+   if(e.way>0)envelope(e.x*(1-u)+u*363,by+(Y+30-min(stock,30)*6-by)*u-41*sin(PI*u),e.z*.72,e.r+u*.31);
+   else{let a=1-u;grp(119*a+31*u+(e.x-192),B-(98+81*u)*s-27*sin(u*PI),-.04-u*.31,.57+u*.32);envelope(0,0,1.1,0);end()}
+  }
+  letters=letters.filter(e=>e.t<.41);
+  if(kick>0&&tool<3){grp(301,B-19*s,-.18,1+kick*.2);dot(0,0,15.5,'#fffee8',red,2.8);text('済',0,-.5,17,red);end()}
+  if(kick>0&&power()>1){grp(66,B-(150+34*(1-kick))*s,-.12,1+kick*.3);text('＋'+power(),0,0,25,gold,90,ink,8);end()}
+ }
+ if(title){
+  let m=clamp((H-680)*.12,0,27);
+  ribbon('元 旦　２０２７',32+m*.23,163,teal);
+  sheet('logo','',0,()=>{logo('年賀状、',215,89+m*.6,62,258,warm,-.06);logo('返し終わらない',201,154+m,49,354,'#124b46',-.046)},true);
+  if(!bag.got.length)ume(46,79,24,white,'#f14633',.3);else ume(52,92,18,white,'#f14633',.3);ume(355,105,16,gold,red,.1);star(324,55,13,'#fff1a4');star(22,146,9,gold,.1);
+  if(bag.fast){rect(88,196+m*1.2,224,28,ink,iv,2,14);text('最速完筆 '+bag.fast.toFixed(1)+' 秒（'+bag.fastDay+'）',200,210.5+m*1.2,13.5,gold,208)}
+  else if(H>735)bubble('また来たにゃ…',211,B-375*s,158,.035)
+ }else{
+  for(const p of fx)if(p.kind===3){grp(p.x,p.y,p.a);c.globalAlpha=clamp(4*p.t);p.draw(p);end()}
+  box(10,10,327,42,iv,10);
+  text(SEASON[se],64,30,15,[red,'#2f6fae','#d9477a','#0b8794','#b8461e','#37458f'][se],91);
+  thick(dateText(day),180,30,21,ink,113);text(day+'日目',283,30,14,ink,79);
+  rect(14,62,372,12,'#7c3036',ink,2.2,6);rect(15,63,max(1,370*clamp(1-clock/due())),10,gold,0,0,5);
+  for(let i=0;i<2;i++){
+   let x=12+i*191,col=i===0?teal:'#b83328',d=i===1?inflow*2*sin(now*60):0;
+   box(x,86+d,185,60,iv,13);
+   text(i?'未返信':'返信済',x+40,114+d,15,col);thick(String(i?stock:sent),x+116,113+d,34,col,68);text('枚',x+164,119+d,15,ink)
+  }
+  let msg=rush>0?headline:stock<=3?'あと'+stock+'枚！ いける！':day>350?'年越しまであとわずか！':'未返信をゼロにしよう！';
+  rect(33,160,334,39,rush>0?gold:ink,iv,2.5,19);text(msg,200,178,17,rush>0?ink:white,310);
+  if(big){const u=big.t/big.d,z=still?1:u<.8?back(clamp(u/.16)):1-(u-.8)*4.4;if(z>.02){grp(200,min(B-300*s,262+(H-668)*.12),-.045,z);sunburst(0,0,150,'#fff6da88',now*.8,14);rect(-150,-34,300,68,big.f,ink,5,16);rect(-144,-28,288,56,null,'#fff6da99',2,12);thick(big.a,0,-8,27,iv,270);text(big.b,0,18,15,gold,250);end()}}
+ }
+ rect(0,B,400,141,iv);line(0,B,400,B,ink,3);
+ if(title){btn('タップで返信！',H-123,teal,'１タップで１枚');text('届く！ 増える！ 未返信をゼロにしよう。',200,H-24,15,ink,368)}
+ else{btn(WRITE[se],H-125,[teal,'#2a63a0','#c74474','#0b7f8d','#b2491d','#34417f'][se],tool?'筆が乗って、１タップで '+power()+' 枚':'タップで１枚返信');text(day<8?'１月７日を過ぎると、寒中見舞いに…':day<365?'年越しまで あと '+(366-day)+' 日。急げ、にゃん太！':'本日、大晦日。急いで！',200,H-25,15,ink,367)}
+}
+/* ---- 切手帳。取った称号だけが見える ---- */
+const INKS=['#d6382d','#2f6fae','#d9477a','#0b8794','#c9661c','#37458f','#147970','#5a6272'];
+function kitte(i,x,y,w,got=true){
+ const t=TITLES[i],h=w*1.2;grp(x,y,got?.035*sin(i*5):0);
+ if(!got){c.setLineDash([4,4]);rect(-w/2,-h/2,w,h,null,'#c9b48c',2,2);c.setLineDash([]);if(t.h)text('隠',0,1,w*.42,'#d9c8a4');end();return}
+ rect(-w/2,-h/2,w,h,'#fffef6',ink,1.4);const n=6,m=7;c.fillStyle='#fff8e4';for(let k=0;k<=n;k++)for(const a of [-1,1]){c.beginPath();c.arc(-w/2+k*w/n,a*h/2,w*.052,0,TAU);c.fill()}for(let k=0;k<=m;k++)for(const a of [-1,1]){c.beginPath();c.arc(a*w/2,-h/2+k*h/m,w*.052,0,TAU);c.fill()}
+ rect(-w*.39,-h*.41,w*.78,h*.82,INKS[t.k]);if(t.h)sunburst(0,0,w*.38,'#ffffff44',0,12);dot(0,-h*.06,w*.3,'#fff8e4');text(t.m,0,-h*.05,w*.42,INKS[t.k]);text('２７ニャン',0,h*.31,w*.15,'#fff8e4');end()
+}
+const reward=i=>kitte(i,0,2,46),bookIcon=()=>{rect(-9,-11,18,22,'#fffef6',ink,2.2,1);rect(-5.5,-7.5,11,15,teal);ume(0,0,5,iv,gold)};
+const bookText=()=>'切手帳。'+bag.got.length+'枚。'+bag.got.map(i=>TITLES[i].n).join('、');
+function drawBook(){
+ rect(0,0,400,H,'#752f36');sunburst(200,H*.4,700,'#ffffff0c',now*.05,20);
+ rect(15,17,370,H-96,ink,ink,3,10);rect(12,12,370,H-96,'#fff8e4',ink,3.4,10);
+ thick('切　手　帳',110,42,24,'#076856',170);text(bag.got.length+' ／ '+TITLES.length,298,42,24,ink,120);
+ text(now%8<4.5?'最速完筆 '+(bag.fast?bag.fast.toFixed(1)+' 秒（'+bag.fastDay+'）':'まだなし')+' ／ 連続完筆 '+(bag.row||0)+' 回':'ヒント：返し終わった季節と、使った道具で変わる',197,70,13,'#75573b',350);line(30,86,364,86,'#d9c391',1.6);
+ const top=92,h=(H-96-top+6)/8;for(let i=0;i<24;i++){const x=20+(i%3)*121,y=top+floor(i/3)*h,t=TITLES[i],g=bag.got.includes(i);kitte(i,x+23,y+h/2,min(38,h*.72),g);if(g){text(t.b[0],x+47,y+h/2-9,13,ink,72,null,0,900,'left');text(t.b[1],x+47,y+h/2+9,13,ink,72,null,0,900,'left')}else text('？？？',x+47,y+h/2,13,'#bda87e',68,null,0,900,'left')}
+ grp(70,H-66);rect(0,5,260,50,ink,ink,3,16);rect(0,0,260,50,iv,ink,3.4,16);thick('とじる',130,25,20,ink);end()
+}
+layout();Au.stock();requestAnimationFrame(loop);
+</script></body></html>
