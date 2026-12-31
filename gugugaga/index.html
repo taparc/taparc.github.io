@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:,">
 <title>ググガガペンギン人生ガチャ</title>
+<script src="../ga.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
@@ -118,6 +119,7 @@ box-shadow:0 8px 0 #6d0830,0 14px 28px rgba(255,92,138,.3);transition:transform 
 .share-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .share-x{grid-column:1/-1;border:2px solid #fff;background:#000;color:#fff;border-radius:999px;padding:14px 18px;min-height:58px;font-size:1.12rem;font-weight:900;font-family:"Zen Maru Gothic"}
 .share-x:active{transform:translateY(2px)}
+.more-games{grid-column:1/-1;display:grid;place-items:center;text-align:center;text-decoration:none;border-color:var(--gold2);color:var(--gold2)}
 .share-hint{color:var(--muted);font-weight:700;font-size:.82rem;line-height:1.6;margin:2px 0 0!important}
 @media(max-width:460px){.share-grid{grid-template-columns:1fr}.share-grid .ghost{width:100%}}
 .ghost:disabled{opacity:.4;cursor:default}
@@ -473,6 +475,7 @@ body.lang-zh-tw,body.lang-zh-tw h1,body.lang-zh-tw .stage-name,body.lang-zh-tw .
 <button class="share-x" id="shareXBtn">𝕏 で結果を共有する</button>
 <button class="ghost" id="cardBtn">🖼 結果カード画像を保存</button>
 <button class="ghost" id="copyBtn">📋 結果文をコピー</button>
+<a class="ghost more-games" id="moreGames" href="../#games">🎮 ほかのゲーム</a>
 </div>
 <p class="share-hint" id="shareHint">𝕏共有は結果文入りの投稿画面が開きます。カード画像は保存して投稿に添付できます。</p>
 </div>
@@ -4663,8 +4666,12 @@ if(score>=25)return "c";
 if(score>=10)return "d";
 return "e";
 }
+/* 始まり・結果・もう一度の合図 */
+var lifeStarted=false;
+function gameSignal(k,d){try{document.dispatchEvent(new CustomEvent("manner-game:"+k,{detail:Object.assign({game:"gugugaga"},d)}))}catch(e){}}
 function spin(){
 if(spinning||finished)return;
+if(!lifeStarted){lifeStarted=true;gameSignal("start")}
 if(ensureChoice()){renderChoicePanel();renderSpinBtn();return}
 choiceOutcomeInfo=null;renderChoicePanel();
 spinning=true;phase="roll";
@@ -4794,6 +4801,7 @@ $("finalChild").alt=childState==="alive"?t("childAltAlive"):t("childAltGone");
 }
 function finish(endId){
 finished=true;runCount++;currentEndId=endId;
+gameSignal("result",{ending:endId});
 kakuMode=null;kakuLeft=0;omen=false;$("reel").classList.remove("omen","reach");
 var e=ENDINGS[endId];
 if(e.kind==="death")diedCount++;else survivedCount++;
@@ -4920,7 +4928,7 @@ this.classList.toggle("on",auto);
 if(auto&&!finished&&!spinning&&!choicePending)spin();
 if(!auto)clearTimeout(nextTimer);
 });
-$("againBtn").addEventListener("click",function(){soundSpinStart();reset()});
+$("againBtn").addEventListener("click",function(){gameSignal("retry");lifeStarted=false;soundSpinStart();reset()});
 $("soundBtn").addEventListener("click",function(){
 if(!audioChecked){
 audioChecked=true;soundOn=true;
@@ -5054,6 +5062,7 @@ $("againBtn").textContent=t("again");
 $("shareXBtn").textContent=t("shareX");
 $("cardBtn").textContent=t("card");
 $("copyBtn").textContent=t("copy");
+$("moreGames").textContent="🎮 "+({ja:"ほかのゲーム",en:"More games",zhcn:"其他游戏",zhtw:"其他遊戲"}[String(LANG).replace("-","")]||"ほかのゲーム");
 $("shareHint").textContent=t("shareHint");
 $("logTitle").textContent=t("logTitle");
 $("logEmpty").innerHTML=t("logEmpty");

@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#154350"><meta name="format-detection" content="telephone=no"><meta name="description" content="初詣の列で「お先にどうぞ」とゆずり続けると、列のうしろへ、うしろへ。手を止めると参拝になる、短いゲーム。"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'"><link rel="icon" href="data:,"><title>どうぞどうぞ、列はどこまでも</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#154350"><meta name="format-detection" content="telephone=no"><meta name="description" content="初詣の列で「お先にどうぞ」とゆずり続けると、列のうしろへ、うしろへ。手を止めると参拝になる、短いゲーム。"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https://www.googletagmanager.com https://*.google-analytics.com; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; connect-src https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com"><link rel="icon" href="data:,"><script src="../ga.js" defer></script><title>どうぞどうぞ、列はどこまでも</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}body{background-color:#154350;background-image:radial-gradient(circle at 50% 40%,#ffffff20,transparent 61%),repeating-radial-gradient(circle at 50% 100%,transparent 0 6px,#fff1c814 6px 7px,transparent 7px 11px,#fff1c814 11px 12px,transparent 12px 16px,#fff1c814 16px 17px,transparent 17px 24px);background-size:100% 100%,48px 24px;display:grid;place-items:center;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #frame{position:relative;box-shadow:0 0 0 2px #ffe9aa60,0 0 65px #0005;overflow:hidden}
 main{position:absolute;top:0;left:0;width:400px;transform-origin:0 0}
-canvas{width:100%;height:100%;display:block;cursor:pointer}button{position:absolute;background:transparent;border:none;cursor:pointer;padding:0;border-radius:18px;touch-action:none;color:transparent}
-button:focus-visible{outline:3px dashed #175cea;outline-offset:-3px}#manual{position:absolute;bottom:185px;width:340px;left:30px;height:150px;resize:none;font:16px/1.4 sans-serif;user-select:text;-webkit-user-select:text;touch-action:auto;background:#fff8e6;border:3px solid #213044;border-radius:12px;z-index:3}
+canvas{width:100%;height:100%;display:block;cursor:pointer}button,#others{position:absolute;background:transparent;border:none;cursor:pointer;padding:0;border-radius:18px;touch-action:none;color:transparent}
+button:focus-visible,#others:focus-visible{outline:3px dashed #175cea;outline-offset:-3px}#manual{position:absolute;bottom:185px;width:340px;left:30px;height:150px;resize:none;font:16px/1.4 sans-serif;user-select:text;-webkit-user-select:text;touch-action:auto;background:#fff8e6;border:3px solid #213044;border-radius:12px;z-index:3}
 [hidden]{display:none!important}
 #status,h1{position:absolute;clip-path:inset(100%);height:1px;overflow:hidden;width:1px;margin:0}
-</style></head><body><div id="frame"><main id="game"><h1>どうぞどうぞ、列はどこまでも</h1><canvas id="art" aria-label="タップで順番をゆずる。手を止めると自動で参拝。"></canvas><button id="sound" aria-label="消音"></button><button id="go" aria-label="はじめる"></button><button id="copy" aria-label="結果をコピー" hidden></button><button id="book" aria-label="御朱印帳を見る" hidden></button><button id="hard" aria-label="上級・合図なしに切りかえる" hidden></button><textarea id="manual" readonly hidden aria-label="結果文を選択してコピー"></textarea><div id="status" aria-live="polite"></div></main></div>
+</style></head><body><div id="frame"><main id="game"><h1>どうぞどうぞ、列はどこまでも</h1><canvas id="art" aria-label="タップで順番をゆずる。手を止めると自動で参拝。"></canvas><button id="sound" aria-label="消音"></button><button id="go" aria-label="はじめる"></button><button id="copy" aria-label="結果をコピー" hidden></button><button id="book" aria-label="御朱印帳を見る" hidden></button><button id="hard" aria-label="上級・合図なしに切りかえる" hidden></button><a id="others" href="../#games" hidden>ほかのゲーム</a><textarea id="manual" readonly hidden aria-label="結果文を選択してコピー"></textarea><div id="status" aria-live="polite"></div></main></div>
 <script>
 'use strict';
 const ID='ny27-hatsumode-',GAME='retsu',GO='お先にどうぞ！',AGAIN='#e33d31',FINGERS=false;
@@ -91,7 +91,7 @@ function layout(){
  Object.assign($('frame').style,{width:400*K+'px',height:H*K+'px'});$('game').style.transform='scale('+K+')';$('game').style.height=H+'px';canvas.width=round(400*scale);canvas.height=round(H*scale);c.setTransform(canvas.width/400,0,0,canvas.height/H,0,0);c.lineCap=c.lineJoin='round';controls()
 }
 function controls(){
- pos('sound',341,4,56,56);$('sound').setAttribute('aria-label',muted?'音を出す':'消音');$('sound').setAttribute('aria-pressed',String(muted));hide('copy','book','hard');
+ pos('sound',341,4,56,56);$('sound').setAttribute('aria-label',muted?'音を出す':'消音');$('sound').setAttribute('aria-pressed',String(muted));hide('copy','book','hard','others');
  if(book){pos('go',70,H-68,260,60);hide('sound');label('go','とじる');return}
  if(mode==='result'){pos('go',27,H-166,346,68);label('go','もう一度');row().forEach(b=>pos(b.id,b.x,H-88,b.w,60))}
  else{pos('go',20,H-129,360,82);label('go',mode==='title'?'はじめる':GO);if(mode==='title'){if(bag.got.length)pos('book',3,4,56,56);titleControls()}}
@@ -699,7 +699,7 @@ function report(){
 /* ---- 上級への切りかえ。一度でも大吉を取ると出てくる ---- */
 function titleControls(){if(bag.adv){pos('hard',28,H-52,344,48);label('hard',hard?'合図ありに切りかえる':'上級・合図なしに切りかえる')}}
 function toggleHard(){hard=!hard;save('hard',+hard);controls();S.page()}
-const row=()=>[{id:'copy',x:27,w:bag.adv?150:206,t:'結果をコピー'},{id:'book',x:bag.adv?184:241,w:bag.adv?90:132,sub:'御朱印帳',t:bag.got.length+' ／ '+TITLES.length},...(bag.adv?[{id:'hard',x:281,w:92,sub:hard?'いまは上級':'合図なし',t:hard?'ふつうへ':'上級へ',f:hard?gold:jade}]:[])];
+const row=()=>[bag.adv?{id:'copy',x:27,w:94,sub:'結果を',t:'コピー'}:{id:'copy',x:27,w:150,t:'結果をコピー'},{id:'book',x:bag.adv?127.5:184,w:bag.adv?76:91,sub:'御朱印帳',t:bag.got.length+' ／ '+TITLES.length},{id:'others',x:bag.adv?210:282,w:bag.adv?78:91,sub:'ほかの',t:'ゲーム',f:blue},...(bag.adv?[{id:'hard',x:294.5,w:78.5,sub:hard?'いまは上級':'合図なし',t:hard?'ふつうへ':'上級へ',f:hard?gold:jade}]:[])];
 /* ---- 列と主人公 ---- */
 function parade(B,s,a){
  let v=mode==='play',t=v?count:0,bob=sin(now*2.7)*2,drop=0,cheer=false;

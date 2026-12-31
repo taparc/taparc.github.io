@@ -6,6 +6,7 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#2f6d5b">
 <link rel="icon" href="data:,">
+<script src="../ga.js" defer></script>
 <title>どうぞどうぞ、席はどこまでも</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -37,11 +38,11 @@ body{min-height:100%;background:var(--out)}
 [data-mode=result] #paper{display:flex;animation:dim .2s both}
 @keyframes dim{0%{background-color:transparent}}
 .acts{width:calc(var(--u)*334);flex:none;margin-bottom:auto}
-.acts button{border:calc(var(--u)*3) solid var(--ink)!important;background:var(--paper)!important;border-radius:calc(var(--u)*12);font-weight:800!important;box-shadow:0 calc(var(--u)*4) 0 var(--ink);height:calc(var(--u)*46);font-size:calc(var(--u)*14.5)!important;flex:1;white-space:nowrap}
+.acts button,.acts a{border:calc(var(--u)*3) solid var(--ink)!important;background:var(--paper)!important;border-radius:calc(var(--u)*12);font-weight:800!important;box-shadow:0 calc(var(--u)*4) 0 var(--ink);height:calc(var(--u)*46);font-size:calc(var(--u)*14.5)!important;flex:1;white-space:nowrap}
 .acts .main{width:100%;height:calc(var(--u)*60);font-size:calc(var(--u)*21)!important;font-weight:900!important;border-radius:calc(var(--u)*15)}
 .acts .row{display:flex;gap:calc(var(--u)*9);margin-top:calc(var(--u)*12)}
 .acts .done{background:#c9efd6!important}
-.acts button:active{transform:translateY(calc(var(--u)*3));box-shadow:0 calc(var(--u)*1) 0 var(--ink)}
+.acts a{display:grid;place-items:center;text-decoration:none;color:#fffef1!important;background:#2864ac!important}.acts button:active,.acts a:active{transform:translateY(calc(var(--u)*3));box-shadow:0 calc(var(--u)*1) 0 var(--ink)}
 #fallback{width:calc(var(--u)*334);height:calc(var(--u)*110);font-size:16px;padding:calc(var(--u)*8);border:calc(var(--u)*3) solid var(--ink);-webkit-user-select:text;user-select:text;flex:none}
 /* 記録の一覧 */
 #book{position:absolute;left:0;top:0;right:0;bottom:0}
@@ -262,34 +263,6 @@ function bubble(c, s, x, y, tx, ty, o = {}) {
   text(c, s, x, y + size * .04, size, o.col || INK, { weight: 800, lh: 1.34 }); c.restore();
 }
 
-/* 音の土台（すべてその場で合成。音源ファイルなし） */
-const Au = {
-  ac: null, out: null, nbuf: null,
-  init() {
-    if (Au.ac) { if (Au.ac.state !== 'running') { try { const p = Au.ac.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } return; }
-    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    try {
-      const ac = Au.ac = new AC(); Au.out = ac.createGain(); Au.out.gain.value = save.sound ? .85 : 0;
-      const comp = ac.createDynamicsCompressor(); Au.out.connect(comp); comp.connect(ac.destination);
-      Au.nbuf = ac.createBuffer(1, Math.floor(ac.sampleRate * 1.6), ac.sampleRate); const d = Au.nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      if (ac.state !== 'running') { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); }
-    } catch (e) { Au.ac = null; }
-  },
-  ok: () => Au.ac && save.sound,
-  toggle() { save.sound = !save.sound; persist(); Au.init(); if (Au.out) Au.out.gain.setTargetAtTime(save.sound ? .85 : 0, Au.ac.currentTime, .02); return save.sound; }
-};
-function tone(f, at, dur, g, type, f2) {
-  if (!Au.ok()) return; const ac = Au.ac, o = ac.createOscillator(), a = ac.createGain(), t = ac.currentTime + at;
-  o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-  a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(g, t + .006); a.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  o.connect(a); a.connect(Au.out); o.start(t); o.stop(t + dur + .03);
-}
-function hiss(at, dur, g, type, f, q, f2) {
-  if (!Au.ok()) return; const ac = Au.ac, s = ac.createBufferSource(), b = ac.createBiquadFilter(), a = ac.createGain(), t = ac.currentTime + at;
-  s.buffer = Au.nbuf; s.loop = true; b.type = type || 'lowpass'; b.frequency.setValueAtTime(f, t); b.Q.value = q || .8; if (f2) b.frequency.exponentialRampToValueAtTime(f2, t + dur);
-  a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(g, t + .008); a.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  s.connect(b); b.connect(a); a.connect(Au.out); s.start(t, Math.random()); s.stop(t + dur + .03);
-}
 function buzz(p) { if (save.sound && navigator.vibrate) { try { navigator.vibrate(p); } catch (e) {} } }
 /* ゲームの外側（結果の後など）に何かを足すときの合図。ゲーム自身は何もしない */
 function notify(name, detail) { try { document.dispatchEvent(new CustomEvent('manner-game:' + name, { detail })); } catch (e) {} }
@@ -300,6 +273,193 @@ function copyText(s, btn, box) {
   if (btn.classList.contains('done')) return;
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(() => done(true), () => done(old())); else done(old());
 }
+
+/* ============================================================
+   音の材料
+   電子音を鳴らすのではなく、木・紙・皮・金属・声などの鳴り方を計算して、波形そのものを作る。
+   音源ファイルは使わない。w = 波形、at = 始まる秒、g = 強さ
+   ============================================================ */
+const SR = 32000; let sd = Date.now() & 0xffff | 1;
+const nz = () => { sd = Math.imul(sd, 1664525) + 1013904223 | 0; return sd / 2147483648; };   // -1〜1 の雑音
+const jit = k => 1 + k * nz();
+
+/* 響き。高さ f の音が dec 秒で消える。bend は出だしの高さのずれ（-なら下から上へ）、att はふくらむ秒 */
+function ring(w, at, f, dec, g, bend = 0, att = 0, bt = .02) {
+  let i0 = Math.round(at * SR), n = Math.min(w.length - i0, Math.round(dec * 1.15 * SR)); if (n <= 0 || f > SR * .46) return;
+  const r = Math.exp(-6.9 / (dec * SR)), d = TAU * f / SR, na = att * SR; let a = g;
+  if (!bend && !na) { const c = 2 * Math.cos(d) * r, rr = r * r; let y1 = 0, y2 = -g * Math.sin(d) / r; for (let i = 0; i < n; i++) { const y = c * y1 - rr * y2; w[i0 + i] += y; y2 = y1; y1 = y; } return; }
+  let p = 0; const bk = Math.exp(-1 / (bt * SR)); let b = bend; for (let i = 0; i < n; i++) { p += d * (1 + b); b *= bk; w[i0 + i] += Math.sin(p) * a * (i < na ? i / na : 1); a *= r; }
+}
+/* 物を叩く。ms = [[高さ, 消える秒, 強さ], …]。叩くたびに少しだけ違う */
+function hit(w, at, ms, g, k = 1, d = 1, j = .025) { for (const [f, t, a] of ms) ring(w, at + Math.abs(nz()) * .0006, f * k * jit(j), t * d * jit(.12), a * g * jit(.18)); }
+/* こする・吹く・はじける。高さ f0→f1 の帯域の雑音。a: ふくらむ割合 p: 消え方 gr: ざらつき（1秒あたり） */
+function rub(w, at, dur, f0, f1, q, g, o = {}) {
+  const i0 = Math.round(at * SR), n = Math.min(w.length - i0, Math.round(dur * SR)); if (n <= 0) return; const A = o.a === undefined ? .05 : o.a, p = o.p || 1.6, m = o.m || 1, k = 1 / q; let s1 = 0, s2 = 0, G = 0, c1 = 0, c2 = 0, c3 = 0, r0 = 1, r1 = 1, rl = 1;
+  const gn = o.gr ? Math.max(1, Math.round(SR / o.gr)) : 0, gd = o.gd === undefined ? .9 : o.gd;
+  for (let i = 0; i < n; i++) {
+    const u = i / n; if (!(i & 31)) { const f = Math.min(SR * .45, f0 * Math.pow(f1 / f0, o.bow ? 1 - Math.abs(2 * u - 1) : Math.pow(u, m))); G = Math.tan(Math.PI * f / SR); c1 = 1 / (1 + G * (G + k)); c2 = G * c1; c3 = G * c2; }
+    if (gn && i % gn === 0) { r0 = r1; r1 = 1 - gd * Math.pow(Math.abs(nz()), .6); } if (gn) rl += ((r0 + (r1 - r0) * (i % gn) / gn) - rl) * .3;
+    const v0 = nz(), v3 = v0 - s2, v1 = c1 * s1 + c2 * v3, v2 = s2 + c2 * s1 + c3 * v3; s1 = 2 * v1 - s1; s2 = 2 * v2 - s2;
+    const e = u < A ? u / A : Math.pow(1 - (u - A) / (1 - A), p); w[i0 + i] += (o.lo ? v2 : o.hi ? v0 - k * v1 - v2 : v1 * k) * e * g * rl;
+  }
+}
+/* 弦をはじく。buzz: 三味線の「さわり」のビーンという唸り */
+function pluck(w, at, f, dec, g, o = {}) {
+  const N = SR / f, L = Math.floor(N), fr = N - L, d = new Float32Array(L + 1), i0 = Math.round(at * SR), n = Math.min(w.length - i0, Math.round(dec * 1.3 * SR)); if (n <= 0) return; const ps = o.pos || .12, br = o.br === undefined ? .5 : o.br; let lp = 0;
+  for (let i = 0; i <= L; i++) { const x = i / L, t = x < ps ? x / ps : (1 - x) / (1 - ps); lp += (nz() - lp) * br; d[i] = t * .9 - .45 + lp * (o.nz === undefined ? .8 : o.nz); }
+  const rho = Math.pow(.001, 1 / (dec * f)), b = o.damp === undefined ? .3 : o.damp; let p = 0, z = 0; const th = o.buzz || 0;
+  for (let i = 0; i < n; i++) { const a = d[p], q = p + 1 > L ? 0 : p + 1, x = a + (d[q] - a) * (1 - fr); z = (1 - b) * x + b * z; let y = z * rho; if (th && y > th) y = th + (y - th) * .25 + nz() * .05 * th; d[p] = y; w[i0 + i] += a * g * (i < 40 ? i / 40 : 1); p = p + 1 > L ? 0 : p + 1; }
+}
+/* 仕上げ。sat: 押しつぶして太く  band: 電話ごしのように帯域をせばめる  level: 聞こえの大きさをそろえる */
+function sat(w, k) { const n = Math.tanh(k); for (let i = 0; i < w.length; i++) w[i] = Math.tanh(w[i] * k) / n; }
+function band(w, lo, hi, times = 2) { for (let t = 0; t < times; t++) { const a = Math.exp(-TAU * lo / SR), b = 1 - Math.exp(-TAU * hi / SR); let x1 = 0, h = 0, l = 0; for (let i = 0; i < w.length; i++) { const x = w[i]; h = a * (h + x - x1); x1 = x; l += (h - l) * b; w[i] = l; } } }
+function level(w, to) {                          // 40ミリ秒ごとの大きさ（低い音は小さめに数える）の最大を to にそろえ、はみ出しは丸める
+  const m = Math.round(SR * .04); let y1 = 0, e = 0, mx = 1e-9, pk = 1e-9; for (let i = 0; i < w.length; i++) { const y = w[i] - .75 * y1; y1 = w[i]; e += y * y; pk = Math.max(pk, Math.abs(w[i])); if (i % m === m - 1) { mx = Math.max(mx, e); e = 0; } } mx = Math.max(mx, e);
+  const k = Math.min(to / Math.sqrt(mx / m), 1.5 / pk); for (let i = 0; i < w.length; i++) { const v = w[i] * k, a = Math.abs(v); w[i] = a < .7 ? v : Math.sign(v) * (.7 + .28 * Math.tanh((a - .7) / .28)); }
+  const f = Math.min(w.length >> 2, Math.round(SR * .012)); for (let i = 0; i < f; i++) w[w.length - 1 - i] *= i / f;
+}
+
+function hp(w, f, n = 2) { for (let k = 0; k < n; k++) { const a = Math.exp(-TAU * f / SR); let x1 = 0, h = 0; for (let i = 0; i < w.length; i++) { const x = w[i]; h = a * (h + x - x1); x1 = x; w[i] = h; } } }   // 低い音を切る
+const nn = () => Math.abs(nz());                 // 0〜1
+
+/* --- よく使う物 --- */
+const KI = [[1171, .031, 1], [3122, .022, .62], [3982, .014, .37]], TSUKE = [[690, .06, .8], [1340, .05, 1], [2280, .04, .8], [3560, .03, .6], [240, .09, .6]];
+const wood = (w, at, g, k = 1, d = 1) => { hit(w, at, KI, g * .8, k, d, .03); rub(w, at, .0214, 1243 * k, 497 * k, .6, g * 1.03, { a: .03, p: 2 }); };                       // 拍子木
+const tsuke = (w, at, g) => { hit(w, at, TSUKE, g * .8, 1, 1, .05); rub(w, at, .022, 3400, 1100, .6, g * 1.4, { a: .02, p: 2 }); };                                     // 歌舞伎のツケ
+const pon = (w, at, g, k = 1) => { ring(w, at, 338 * k, .36, g, -.2, 0, .05); ring(w, at, 560 * k, .17, g * .5, -.16, 0, .05); ring(w, at, 806 * k, .09, g * .32, -.1, 0, .04); ring(w, at, 1240 * k, .04, g * .2); rub(w, at, .009, 1900, 1100, .8, g * 1.1, { a: .04 }); };   // 鼓。ひもを締めて、音が下から上へ上がる
+const don = (w, at, g, k = 1) => { ring(w, at, 84 * k, .5, g, .5, 0, .03); ring(w, at, 143 * k, .3, g * .7, .3, 0, .03); ring(w, at, 226 * k, .16, g * .5, .2); ring(w, at, 372 * k, .08, g * .4); rub(w, at, .05, 900, 260, .6, g * 1.1, { a: .03, p: 2 }); };                     // 太鼓
+const rin = (w, at, f, dec, g) => { for (const [k, d, a] of [[1, 1, 1], [2.74, .55, .55], [5.21, .28, .3], [8.3, .12, .16]]) { ring(w, at, f * k, dec * d, a * g * .6); ring(w, at, f * k * (1 + .0019 / k), dec * d * .9, a * g * .5); } rub(w, at, .005, 5200, 3000, .7, g * .5); };                // おりん・鈴。わずかに違う二つの高さでうなる
+const paper = (w, at, dur, g, up = 1) => { rub(w, at, dur, up ? 2300 : 5200, up ? 5600 : 2100, .7, g, { a: .25, p: 1.3, gr: 900 }); rub(w, at, dur, 900, 1500, .8, g * .35, { a: .3, gr: 300 }); };                                                                                    // 紙がこすれる
+const slap = (w, at, g, f = 1700) => { rub(w, at, .018, f * 1.5, f * .7, .6, g * 1.5, { a: .02, p: 2.4 }); rub(w, at + .002, .05, f * .6, f * .35, 1, g * .6, { a: .05, p: 2 }); };                                                                                                    // 紙や手でぴしゃり
+const clapOne = (w, at, g, f = 1200) => { const v = new Float32Array(Math.round(.07 * SR)); rub(v, 0, .0022, f * 2.4, f * 1.4, .6, 1.6, { a: .15 }); rub(v, .001, .05, f, f * .75, 1, 1.2, { a: .04, p: 3 }); rub(v, .001, .012, f * 2.2, f * 2, 1.6, .7, { a: .05, p: 1.8 }); hp(v, 550, 2); mixIn(w, v, at, g); };   // 手をたたく
+const cloth = (w, at, dur, g) => rub(w, at, dur, 1100, 1900, .5, g, { bow: 1, a: .35, p: 1.2, gr: 260, gd: 1 });
+/* きしみ。すべって止まるを細かく繰り返す音 */
+function creak(w, at, dur, f0, f1, g, body = 900) { const t = new Float32Array(Math.round(dur * SR) + 400); let p = 1; const n = t.length - 400; for (let i = 0; i < n; i++) { const u = i / n; p += f0 * Math.pow(f1 / f0, u) * (1 + .35 * nz()) / SR; if (p >= 1) { p -= 1; t[i] = (.6 + .4 * nz()) * Math.sin(Math.PI * Math.min(1, u * 5)) * Math.pow(1 - u, .4); } } reson(t, body, 7, 1); const v = Float32Array.from(t); reson(v, body * 2.6, 9, 1); mixIn(w, t, at, g); mixIn(w, v, at, g * .6); }
+function reson(t, f, q, g) { const r = Math.exp(-Math.PI * f / q / SR), c = 2 * r * Math.cos(TAU * f / SR); let a = 0, b = 0; for (let i = 0; i < t.length; i++) { const y = t[i] * g + c * a - r * r * b; b = a; a = y; t[i] = y; } }
+function mixIn(w, t, at, g) { const i0 = Math.round(at * SR), n = Math.min(t.length, w.length - i0); for (let i = 0; i < n; i++) w[i0 + i] += t[i] * g; }
+/* のどや箱の響きを通す。L = [[高さ, するどさ, 強さ], …] */
+function form(w, s, at, g, L) { for (const [f, q, a] of L) { const x = Float32Array.from(s); reson(x, f, q, 1); mixIn(w, x, at, g * a * f / 1300); } }
+/* 一定の間隔のふるえ（のど・モーター・いびき）を作る。fn(ふるえの中の位置, 経過0〜1, 強さのむら) が形を決める */
+function throb(sec, f, fn, j = .03) { const n = Math.round(sec * SR), s = new Float32Array(n + 500); let p = 0, a = 1; for (let i = 0; i < n; i++) { const u = i / n; p += (typeof f === 'function' ? f(u) : f) * jit(j) / SR; if (p >= 1) { p -= 1; a = .6 + .8 * nn(); } s[i] = fn(p, u, a, i / SR); } return s; }
+/* 咳 */
+function cough(w, t, g, f, k) { rub(w, t, .053, 1414 * k, 707 * k, .5, g * 1.07, { a: .2, p: 1 }); form(w, throb(.245, u => f * (1 - .46 * u), (z, u, a, T) => (T < .03 ? T / .03 : Math.pow(Math.max(0, 1 - (T - .03) / .215), .86)) * (nz() * 1.29 + ((z < .35 ? Math.sin(Math.PI * z / .35) : 0) - .2) * (T > .05 ? .48 : 0)), .054), t + .015, g, [[586 * k, 4, 1], [1315 * k, 5.1, .9], [2500 * k, 6, .32], [3500 * k, 6, .19]]); }
+/* 大勢の拍手 */
+function applause(w, t0, t1, g) { const n = Math.round((t1 - t0) * SR), v = new Float32Array(n), k = Math.exp(-1 / (.0108 * SR)); let e = 0, l = 0, m = 0; for (let i = 0; i < n; i++) { if (nn() < 1218 / SR) e += .3 + .7 * nn(); e *= k; const u = i / n; v[i] = nz() * (e + .087) * Math.min(1, u * 10.8) * Math.min(1, (1 - u) * 2.5); } hp(v, 688, 2); const b = 1 - Math.exp(-TAU * 1648 / SR); for (let i = 0; i < n; i++) { l += (v[i] - l) * b; m += (l - m) * b; v[i] = m; } mixIn(w, v, t0, g); }
+/* 靴音。k: 靴のかたさ（高さ） toe: つま先の音 low: 体の重さ */
+function foot(w, t, g, k = 1, toe = .46, low = 1) { rub(w, t, .049, 608 * k, 304 * k, 2.47, g * 1.3, { a: .076, p: 2 }); rub(w, t, .033, 297, 178, 1, g * 1.43 * low, { a: .08, p: 2, lo: 1 }); if (toe) { rub(w, t + .119, .039, 912 * k, 608 * k, 2.47, g * toe, { a: .15, p: 2 }); rub(w, t + .048, .097, 1215 * k, 1458 * k, .8, g * toe, { bow: 1, a: .4, gr: 200 }); } }
+/* かたい革靴のかかと */
+function heel(w, t, g, k = 1) { const f = 1283 * k; rub(w, t, .0072, f, f * .6, 4.35, g * 1.3, { a: .1, p: 2 }); rub(w, t, .02, 168, 101, 1, g * .25, { a: .08, p: 2, lo: 1 }); hit(w, t, [[f * .9, .0173, 1], [f * 1.9, .0104, .5]], g * .41); rub(w, t + .051, .0058, f * 1.4, f, 4.35, g * .75, { a: .1, p: 2 }); }
+/* 扉の金具と、閉まる音 */
+function latch(w, t, g) { hit(w, t, [[759, .047, 1], [1540, .033, .7], [2580, .023, .4]], g * .35); rub(w, t, .014, 3000, 1200, .7, g * .7, { a: .05 }); }
+function shut(w, t, g) { rub(w, t, .128, 547, 191, .7, g * 1.9, { lo: 1, a: .02, p: 2.2 }); rub(w, t, .03, 1600, 600, .7, g * .75, { a: .03, p: 2 }); hit(w, t, [[148, .05, 1], [281, .035, .6], [488, .02, .4]], g * .33); }
+/* 小鳥のさえずり・口笛のような音 */
+function chirp(w, t, f0, f1, d, g, m = .9) { let p = 0; const n = Math.round(d * SR), i0 = Math.round(t * SR); for (let i = 0; i < n && i0 + i < w.length; i++) { const u = i / n; p += TAU * f0 * Math.pow(f1 / f0, Math.sin(u * Math.PI * m)) * (1 + .02 * Math.sin(TAU * 62 * i / SR)) / SR; w[i0 + i] += (Math.sin(p) + .18 * Math.sin(2 * p) + .04 * nz()) * Math.pow(Math.sin(Math.PI * u), .7) * g; } }
+/* 銅鑼（どら） */
+function gong(w, t, g) { for (let i = 0; i < 34; i++) { const h = i / 34; ring(w, t, 95 * Math.pow(1.105, i) * jit(.03), 2.2 * (1 - h * .6), g * .5 / (1 + i * .05), 0, .01 + h * .16); } rub(w, t, .03, 700, 260, .6, g * 1.6, { lo: 1, a: .05 }); rub(w, t + .015, 1.2, 2600, 1700, .6, g * .18, { a: .25, p: 2 }); }
+/* 笙（しょう）。雅楽の、たばになった和音 */
+function sho(w, t, d, g) { const n = Math.min(w.length - Math.round(t * SR), Math.round(d * SR)), i0 = Math.round(t * SR), T = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = TAU * i / 1024; T[i] = Math.sin(x) + .5 * Math.sin(2 * x) + .42 * Math.sin(3 * x) + .2 * Math.sin(5 * x); } const v = new Float32Array(n); for (const f of [440, 494, 554, 587, 740, 880, 988]) for (const x of [-1.2, 1.1]) { let p = nn(); const d1 = (f + x) / SR; for (let i = 0; i < n; i++) { p += d1; if (p >= 1) p -= 1; v[i] += T[p * 1024 | 0]; } } for (let i = 0; i < n; i++) w[i0 + i] += v[i] * .1 * g * Math.pow(Math.sin(Math.PI * Math.min(1, 1.02 * i / n)), .8); }
+/* からす */
+function caw(w, t, d, f, g) { const n = Math.round(d * SR), i0 = Math.round(t * SR), k = 1 - Math.exp(-TAU * 88.6 / SR); let q = 0, l = 0; for (let i = 0; i < n && i0 + i < w.length; i++) { const u = i / n, F = f * (.78 + .44 * Math.sin(Math.PI * Math.pow(u, .8))); q += TAU * F / SR; l += (nz() - l) * k; let y = 0; for (let h = 1; h < 9; h++) { const z = (h * F - 1938) / 413; if (z * z < 14) y += Math.exp(-z * z * .5) * Math.sin(h * q + h * h); } w[i0 + i] += y * (1 + 2.9 * l) * (1 + .15 * Math.sin(q / 2)) * Math.min(1, u * 18) * Math.pow(1 - u, .45) * g; } }
+/* うぐいす「ホー、ホケキョ」 */
+function uguisu(w, t0, g) { let q = 0, a = 0; for (let i = Math.round(t0 * SR); i < w.length; i++) { const t = i / SR - t0; if (t > 1.45) break; const F = (t < .7 ? 1650 + 18 * Math.sin(t * 22) : t < .84 ? 2900 : t < .92 ? 2100 : t < 1.04 ? 3300 : 2300 - 600 * Math.min(1, (t - 1.04) / .28)) * 1.4876 * (1 + .0228 * Math.sin(TAU * 7 * t)) * (t > .75 ? 1 + .09 * Math.sin(TAU * 38.8 * t) : 1); q += TAU * F / SR; a += ((t < .7 ? .278 * (.35 + .65 * t / .7) : t < .75 ? 0 : t < 1.34 ? 1 : 0) - a) * .004; w[i] += (Math.sin(q) * (1 + .02 * nz()) + .122 * Math.sin(2 * q)) * a * (.72 + .28 * Math.sin(TAU * 12.9 * t)) * g; } }
+/* いびき */
+function snore(w, t, d, g) { form(w, throb(d, u => 48.3 * (1 + .158 * u), (z, u, a) => Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(u, .75))), 1.1) * (nz() * (a * Math.pow(Math.max(0, 1 - z * 1.92), 2) + .124) + .085 * a * (z < .3 ? Math.sin(Math.PI * z / .3) : 0)), .05), t, g, [[307.5, 5.2, 1], [835, 5.2, .9], [1844, 5.2, .68]]); rub(w, t + d + .14, .7, 1300, 900, 1.6, g * .49, { a: .3, p: 1.2 }); }
+/* 息。吸う・ため息 */
+const sigh = (w, t, d, g, up = .94, a = .56) => { for (const [f, x] of [[410, 1], [1643, .54], [2938, .9]]) rub(w, t, d, f, f * up, 5.27, g * x, { a, p: 1.32, gr: 16, gd: .21 }); };
+/* 茶わん・湯のみ */
+const cup = (w, t, g) => { hit(w, t, [[1980, .09, .8], [3260, .06, .7], [4870, .04, .5], [7300, .02, .3]], g * .6); hit(w, t, [[240, .07, 1], [470, .04, .7]], g * .9); rub(w, t, .008, 2500, 1200, .8, g * .9, { a: .05 }); };
+const keys = (w, t0, t1, n, g) => { for (let i = 0; i < n; i++) hit(w, t0 + (t1 - t0) * nn(), [[3900, .05, 1], [5600, .04, .8], [7300, .03, .6], [9100, .02, .4]], g * (.25 + .5 * nn()), jit(.18)); };   // かぎ束
+/* 部屋の響きに使う、だんだん消える雑音 */
+function echoOf(sec, dark) { const w = new Float32Array(Math.round(sec * SR)); let l = 0; for (let i = 0; i < w.length; i++) { const u = i / w.length; l += (nz() - l) * (dark * (1 - u * .7)); w[i] = l * Math.pow(1 - u, 2.6) * (i < .004 * SR ? 0 : 1); } for (let k = 0; k < 7; k++) w[Math.round((.006 + .021 * Math.abs(nz()) + k * .004) * SR)] += .5 * nz(); return w; }
+/* 小さなモーターのふるえ。机がカタカタ鳴る */
+function buzzer(w, t, d, g) { form(w, throb(d, 237, (z, u, a, T) => Math.min(1, T / .012, (d - T) / .025) * ((z < .253 ? 1 : -.339) * .6 * a + .424 * nz() * (z < .253 ? a : .12)), .015), t, g, [[236, 2.73, 1], [902, 2.73, .8], [1960, 2.73, .6]]); for (let u = 0; u < d; u += pick([1, 1, 2, 3]) / 237) rub(w, t + u, .0028, 4412 * jit(.3), 2206, .8, g * .52 * nn(), { a: .08 }); }
+/* 近い時間のくり返しを足して、シュワッとした質感にする */
+function comb(w, d0, d1, fb) { for (let i = 0; i < w.length; i++) { const u = i / w.length, d = Math.round((d0 + (d1 - d0) * u) * SR); if (i > d) w[i] += w[i - d] * fb; } }
+
+/* ============================================================
+   声。かなを「口の形の響き」と「息の音」に置きかえて、もごもごしゃべらせる
+   ============================================================ */
+const VOW = { a: [780, 1250, 2550], i: [290, 2280, 3080], u: [350, 1260, 2380], e: [490, 1900, 2580], o: [490, 860, 2500], N: [280, 1180, 2250] };
+const KANA = {}; for (const [c, r] of [['', 'あいうえお'], ['k', 'かきくけこ'], ['g', 'がぎぐげご'], ['s', 'さしすせそ'], ['z', 'ざじずぜぞ'], ['t', 'たちつてと'], ['d', 'だぢづでど'], ['n', 'なにぬねの'], ['h', 'はひふへほ'], ['b', 'ばびぶべぼ'], ['p', 'ぱぴぷぺぽ'], ['m', 'まみむめも'], ['r', 'らりるれろ']]) [...r].forEach((ch, i) => { KANA[ch] = [c, 'aiueo'[i]]; });
+Object.assign(KANA, { や: ['y', 'a'], ゆ: ['y', 'u'], よ: ['y', 'o'], わ: ['w', 'a'], を: ['', 'o'], し: ['S', 'i'], ち: ['C', 'i'], つ: ['T', 'u'], じ: ['J', 'i'], ぢ: ['J', 'i'], ふ: ['f', 'u'], ん: ['', 'N'] });
+/* 子音。l:長さ 秒  v:声帯の強さ  cl:口を閉じている割合  n:息の音の強さ  f:その高さ  q:せまさ  asp:はく息  to:口の形の出発点 */
+const CON = {
+  k: { l: .055, cl: .55, n: .75, f: 0, q: 3, asp: .35 }, t: { l: .046, cl: .62, n: .8, f: 4300, q: 1.2, asp: .2 }, C: { l: .08, cl: .32, n: .75, f: 3500, q: 1.8 }, T: { l: .074, cl: .32, n: .75, f: 6300, q: 1.3 }, p: { l: .046, cl: .7, n: .45, f: 1000, q: .8, asp: .3 },
+  s: { l: .072, n: .55, f: 6600, q: 1.2 }, S: { l: .076, n: .62, f: 3500, q: 1.6 }, h: { l: .05, n: .06, f: 2400, q: .8, asp: .9 }, f: { l: .048, n: .2, f: 1700, q: .5, asp: .4 },
+  g: { l: .042, v: .28, cl: .5, n: .22, f: 0, q: 3 }, d: { l: .036, v: .28, cl: .55, n: .22, f: 3800, q: 1.2 }, b: { l: .042, v: .3, cl: .6, n: .1, f: 900, q: .8, to: [300, 850, 2300] }, z: { l: .06, v: .4, n: .3, f: 6200, q: 1.2 }, J: { l: .062, v: .4, n: .36, f: 3300, q: 1.6 },
+  n: { l: .046, v: .5, to: [280, 1600, 2450] }, m: { l: .05, v: .5, to: [270, 980, 2200] }, r: { l: .026, v: .4, to: [340, 1450, 1900] }, y: { l: .04, v: .8, to: [300, 2200, 2950] }, w: { l: .045, v: .75, to: [330, 760, 2250] }
+};
+/* v = { f:声の高さ, tr:口の小ささ, sp:一拍の秒, br:息まじり, wh:ひそひそ声, tm:ふるえ, ro:しわがれ, flat:抑揚なし } */
+function say(w, at, str, v, g = 1) {
+  const D = v.sp || .092, tr = v.tr || 1, ev = []; let t = 0, last = 'a'; const cs = [...str];
+  for (let i = 0; i < cs.length; i++) {
+    const ch = cs[i], nx = cs[i + 1]; if (ch === '、' || ch === '…' || ch === ' ') { t += ch === ' ' ? D * .5 : D * 1.2; ev.push({ gap: 1, t }); continue; } if (ch === 'っ') { t += D * .8; continue; } if (ch === '！' || ch === '？') { if (ev.length) ev[ev.length - 1].end = ch; continue; }
+    if (ch === 'ー' || ch === '〜') { ev.push({ t, d: D, c: '', v: last, hold: 1 }); t += D; continue; } const K = KANA[ch]; if (!K) continue; let [c, vo] = K, gl = ''; if ('ゃゅょ'.includes(nx || '-')) { vo = 'auo'['ゃゅょ'.indexOf(nx)]; if (!'SCJ'.includes(c)) gl = 'y'; i++; }
+    const d = D * (vo === 'N' ? .85 : 1) + (gl ? .02 : 0); ev.push({ t, d, c, v: vo, gl }); t += d; last = vo === 'N' ? 'u' : vo;
+  }
+  const FR = .004, n = Math.ceil((t + .06) / FR), F = [new Float32Array(n), new Float32Array(n), new Float32Array(n)], AV = new Float32Array(n), AN = new Float32Array(n), NF = new Float32Array(n).fill(3000), NQ = new Float32Array(n).fill(1), AH = new Float32Array(n), P = new Float32Array(n).fill(1), M = ev.filter(e => !e.gap), tot = Math.max(1, M.length - 1);
+  for (let j = 0; j < 3; j++) F[j].fill(VOW[M.length ? M[0].v : 'a'][j]); let mi = 0, ph0 = 0, step = 0;
+  for (const e of ev) {
+    if (e.gap) { ph0 = .5 * ph0; step = 0; continue; } const C = CON[e.c], cl = C ? C.l * (D / .092) : 0, a = Math.round(e.t / FR), b = Math.min(n, Math.round((e.t + e.d) / FR)), m = a + Math.round(cl / FR), V = VOW[e.v], pit = v.flat ? 1 : (step === 0 && !e.hold ? .93 : 1.09 - .2 * mi / tot) + (e.end === '！' ? .08 : 0);
+    for (let i = a; i < b; i++) {
+      const u = (i - a) / Math.max(1, m - a), z = (i - m) / Math.max(1, b - m); let tg = V; P[i] = pit * (e.end === '？' ? 1 + .34 * Math.max(0, z) : 1) * (v.fall ? 1 - v.fall * Math.max(0, z) : 1);
+      if (i < m) { AV[i] = C.v || 0; const open = C.cl ? u > C.cl : 1; if (C.cl && !open) AV[i] *= .6; AN[i] = open ? C.n || 0 : 0; NF[i] = C.f || Math.min(3200, V[1] * 1.12); NQ[i] = C.q || 1; AH[i] = open ? C.asp || 0 : 0; tg = C.to || V; if (C.cl && open && !C.v) AN[i] *= Math.pow(1 - (u - C.cl) / (1 - C.cl), .5); }
+      else { AV[i] = e.v === 'N' ? .6 : 1; if (e.gl && z < .35) tg = VOW.i; if (z > .8 && e === M[M.length - 1]) AV[i] *= 1 - (z - .8) * 3.2; AH[i] = (v.br || .05) + (C && C.asp && z < .15 ? C.asp * .4 : 0); }
+      for (let j = 0; j < 3; j++) F[j][i] = tg[j];
+    }
+    mi++; step++;
+  }
+  /* 口の形も声の高さも、なめらかに移り変わる */
+  const sm = (A, k) => { let x = A[0]; for (let i = 0; i < n; i++) A[i] = x += (A[i] - x) * k; }; F.forEach(A => sm(A, .3)); sm(P, .22); if (v.wh) for (let i = 0; i < n; i++) { AH[i] = Math.max(AH[i], AV[i] * v.wh); AV[i] *= Math.max(0, 1 - v.wh); } sm(AV, .55); sm(AH, .6);
+  const i0 = Math.round(at * SR), N = Math.min(w.length - i0, Math.round(n * FR * SR)), S = Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]), BW = [75, 95, 140, 240]; let ph = 0, pf = 0, amp = 1, s1 = 0, s2 = 0, c1 = 0, c2 = 0, c3 = 0, kq = 1, pr = 0;
+  for (let i = 0; i < N; i++) {
+    const x = i / (FR * SR), k = Math.min(n - 2, x | 0), q = x - k, L = A => A[k] + (A[k + 1] - A[k]) * q;
+    if (!(i & 63)) { for (let j = 0; j < 4; j++) { const f = Math.min(SR * .45, (j < 3 ? L(F[j]) : 3600) * tr), r = Math.exp(-Math.PI * BW[j] * tr / SR), B = 2 * r * Math.cos(TAU * f / SR), Cc = -r * r; S[j][2] = 1 - B - Cc; S[j][3] = B; S[j][4] = Cc; } const G = Math.tan(Math.PI * Math.min(SR * .44, NF[k] * (tr * .5 + .5)) / SR); kq = 1 / NQ[k]; c1 = 1 / (1 + G * (G + kq)); c2 = G * c1; c3 = G * c2; pr = v.f * L(P) * (1 + (v.tm || 0) * Math.sin(TAU * 5.3 * i / SR)); }
+    ph += pr / SR; if (ph >= 1) { ph -= 1; amp = 1 + (v.ro || .06) * 1.6 * nz(); ph += (v.ro || .03) * .09 * nz(); }
+    const fl = ph < 0 ? 0 : ph < .4 ? .5 - .5 * Math.cos(Math.PI * ph / .4) : ph < .56 ? Math.cos(Math.PI * (ph - .4) / .32) : 0, src = (fl - pf) * SR / pr * .2 * amp * L(AV) + nz() * L(AH) * .13 * (.4 + fl); pf = fl; let y = src;
+    for (let j = 0; j < 4; j++) { const z = S[j], o = z[2] * y + z[3] * z[0] + z[4] * z[1]; z[1] = z[0]; z[0] = o; y = o; }
+    const an = L(AN); if (an > .002 || Math.abs(s1) > 1e-5) { const v3 = nz() * an - s2, v1 = c1 * s1 + c2 * v3, v2 = s2 + c2 * s1 + c3 * v3; s1 = 2 * v1 - s1; s2 = 2 * v2 - s2; y += v1 * kq * .5; } w[i0 + i] += y * g;
+  }
+  return at + t;
+}
+/* 何か言っているが聞き取れない声 */
+const MUTTER = 'かいのしたてまえでこらんせいとうにもはきるうおよ'; const mumble = n => { let s = ''; for (let i = 0; i < n; i++) s += MUTTER[Math.floor(Math.abs(nz()) * MUTTER.length) % MUTTER.length]; return s; };
+/* 笑い声・ざわめき */
+function laugh(w, at, v, n, g) { for (let i = 0; i < n; i++) say(w, at + i * (v.lp || .15) * jit(.06), 'は', { f: v.f * (1.15 - .05 * i) * jit(.04), tr: v.tr, sp: .13, br: .25, ro: .12 }, g * (1 - i / n * .5)); }
+
+/* ============================================================
+   音を出す。波形は手のあいたときに作りおきし、鳴らすたびに少し違うものを選ぶ
+   ============================================================ */
+const SND = {};
+/* sec:長さ  make:波形を作る関数  n:何通り作るか  lv:聞こえの大きさ  room / hall:部屋・ホールの響き  v:鳴らすたびの高さのゆらぎ */
+function snd(k, sec, make, o = {}) { SND[k] = Object.assign({ sec, make, n: 1, lv: .15, room: .12, hall: 0, v: .02, w: [], b: [], i: -1 }, o); }
+const Au = {
+  ac: null, out: null, jobs: [], calm: () => true,
+  init() {
+    if (Au.ac) { if (Au.ac.state !== 'running') { try { const p = Au.ac.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { const ac = Au.ac = new AC(); Au.bus(ac, save.sound ? 1 : 0); if (ac.state !== 'running') { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } } catch (e) { Au.ac = null; }
+  },
+  bus(ac, vol) {                                  // 出口。大きすぎる音をおさえ、部屋とホールの響きを足す
+    Au.out = ac.createGain(); Au.out.gain.value = vol; const c = ac.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 10; c.ratio.value = 6; c.attack.value = .003; c.release.value = .14; Au.out.connect(c); c.connect(ac.destination);
+    for (const [k, sec, dark] of [['room', .38, .8], ['hall', 1.5, .6]]) { const v = Au[k] = ac.createConvolver(), n = Math.round(sec * ac.sampleRate), b = ac.createBuffer(2, n, ac.sampleRate); for (let q = 0; q < 2; q++) { const e = echoOf(sec, dark), d = b.getChannelData(q), r = SR / ac.sampleRate; for (let i = 0; i < n; i++) { const x = i * r, j = x | 0; d[i] = (e[j] || 0) + ((e[j + 1] || 0) - (e[j] || 0)) * (x - j); } } v.buffer = b; v.connect(Au.out); }
+  },
+  /* 手のあいたときに、ひとつずつ作っておく。反応を測っている間は休む */
+  stock() { for (let r = 0; r < 4; r++) for (const k in SND) if (r < SND[k].n && !SND[k].late) Au.jobs.push(k); const go = () => { if (Au.jobs.length && save.sound && !document.hidden && Au.calm()) { const d = SND[Au.jobs.shift()]; if (d && d.w.length + d.b.length < d.n) d.w.push(wave(d)); } setTimeout(go, Au.jobs.length ? 40 : 160); }; setTimeout(go, 350); },
+  ok: () => Au.ac && save.sound,
+  toggle() { save.sound = !save.sound; persist(); Au.init(); if (Au.out) Au.out.gain.setTargetAtTime(save.sound ? 1 : 0, Au.ac.currentTime, .02); return save.sound; }
+};
+function wave(d) { const w = new Float32Array(Math.round(d.sec * SR)); d.make(w); level(w, d.lv); return w; }
+/* o: at 何秒後  rate 高さ  pan 左右  cut 高い音を落とす  loop くり返す */
+function play(k, g = 1, o = {}) {
+  if (!Au.ok()) return null; const d = SND[k], ac = Au.ac; if (!d) return null; if (!d.b.length && !d.w.length) d.w.push(wave(d)); while (d.w.length) { const w = d.w.pop(), b = ac.createBuffer(1, w.length, SR); b.getChannelData(0).set(w); d.b.push(b); }
+  let i = Math.floor(Math.random() * d.b.length); if (i === d.i && d.b.length > 1) i = (i + 1) % d.b.length; d.i = i;
+  const s = ac.createBufferSource(), a = ac.createGain(), t = ac.currentTime + (o.at || 0); s.buffer = d.b[i]; s.playbackRate.value = (o.rate || 1) * (1 + d.v * (Math.random() * 2 - 1)); a.gain.value = g; let e = s; if (o.cut) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.cut; e.connect(f); e = f; } e.connect(a); e = a;
+  if (o.pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = o.pan; e.connect(p); e = p; } e.connect(Au.out); for (const r of ['room', 'hall']) { const q = o[r] === undefined ? d[r] : o[r]; if (q) { const x = ac.createGain(); x.gain.value = q; e.connect(x); x.connect(Au[r]); } } if (o.loop) { s.loop = true; s.loopEnd = d.sec - .1; a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + .08); } s.start(t); return { s, a };
+}
+/* 文字を声にする。読みは YOMI から。なければ、ひらがな以外は聞き取れない音にする */
+const yomi = s => { s = s.replace(/\n/g, ''); if (YOMI[s]) return YOMI[s]; let r = ''; for (const c of s) r += c >= 'ァ' && c <= 'ン' ? String.fromCharCode(c.charCodeAt(0) - 96) : /[ぁ-んー、…！？]/.test(c) ? c : /[一-龠]/.test(c) ? MUTTER[c.charCodeAt(0) % MUTTER.length] + MUTTER[(c.charCodeAt(0) >> 3) % MUTTER.length] : ''; return r; };
+function talk(s, v, g = 1, o = {}) { const y = yomi(s), k = '@' + v.id + y; if (!SND[k]) snd(k, ([...y].length + 1) * (v.sp || .092) * 1.12 + .25, w => { say(w, .008, y, v); if (v.fx) v.fx(w); }, { lv: .021, v: .015, room: .16, late: 1 }); if (o.prep) { const d = SND[k]; if (!Au.ok() || d.w.length || d.b.length) return null; if (o.prep > 1) d.w.push(wave(d)); else Au.jobs.unshift(k); return null; } return play(k, g, o); }
 
 /* ============================================================
    人物の顔（すべて線と塗りで描く）
@@ -387,45 +547,55 @@ function headFront(c, L, e) {
 }
 
 /* ============================================================
-   効果音
+   効果音。会議室の物音と、席を譲るたびに変わっていく外の音
    ============================================================ */
+const YOMI = { 'となり空いてる？': 'となりあいてる？', 'し、失礼します！': 'し、しつれいします！', 'ここで合ってますか': 'ここであってますか', '先輩、奥どうぞ！': 'せんぱい、おくどうぞ！', '僕、立ってます！': 'ぼく、たってます！', '奥どうぞ、奥！': 'おくどうぞ、おく！', '俺ここでいいよ': 'おれここでいいよ', '一つ詰めて！': 'ひとつつめて！', 'え、いいの？': 'え、いいの？', '悪いね（同期）': 'わるいね', '座れません、無理です': 'すわれません、むりです', 'ぼ、僕がですか！？': 'ぼ、ぼくがですか？', 'お、もう始まってる？': 'お、もうはじまってる？', 'お、悪いね': 'お、わるいね', '座れないんだけど…': 'すわれないんだけど…', '席は？': 'せきは？', '気がきくな': 'きがきくな', '座っていいかね': 'すわっていいかね', '待たせたね': 'またせたね', '時間がない': 'じかんがない', '話が早い': 'はなしがはやい', '私の席は？': 'わたしのせきは？', '立って聞けと？': 'たってきけと？', 'ほう、気がきくのう': 'ほう、きがきくのう', 'わしが、立つのか': 'わしが、たつのか', 'よく似てるって言われる': 'よくにてるっていわれる', '社長じゃないよ': 'しゃちょうじゃないよ', 'よく言われるよ': 'よくいわれるよ', '同僚だってば': 'どうりょうだってば', 'ピッ（通過）': 'ぴっ', 'ピッ（着席）': 'ぴっ' };
+const VOICE = { doryo: { f: 176, tr: 1.02, sp: .078 }, shinjin: { f: 208, tr: 1.07, sp: .072 }, kacho: { f: 148, tr: 1, sp: .086 }, bucho: { f: 105, tr: .92, sp: .105 }, shacho: { f: 138, tr: .97, sp: .078 }, kaicho: { f: 98, tr: .92, sp: .115, tm: .03, ro: .2 }, nise: { f: 162, tr: .99, sp: .08 }, robo: { f: 205, tr: 1.1, sp: .09, flat: 1, fx: w => { for (let i = 0; i < w.length; i++) w[i] *= .5 + .8 * Math.sin(TAU * 62 * i / SR); } } };
+for (const k in VOICE) VOICE[k].id = k; const LADYV = {}; for (const k in VOICE) LADYV[k] = Object.assign({}, VOICE[k], { id: k + 'f', f: VOICE[k].f * 1.52, tr: VOICE[k].tr * 1.15 }); const MEV = { id: 'me', f: 168, tr: 1, sp: .084 };
+const walk = (w, n, iv, f) => { for (let i = 0; i < n; i++) f(.002 + i * iv * (1 + .02 * nz()), .45 + .55 * (i + 1) / n, i); };   // 近づいてくる足音
+const crowd = (w, t, s, n, g, sp) => { for (let i = 0; i < n; i++) say(w, t + .07 * nn(), s, { f: [120, 150, 180, 230, 270, 310][i % 6] * jit(.06), tr: [.94, 1, 1.04, 1.12, 1.17, 1.2][i % 6], sp: sp * jit(.12), br: .3, fall: .12 }, g * (.6 + .4 * nn())); };
+
+snd('tap', .12, w => { hit(w, .001, [[430, .035, 1], [910, .025, .7], [1680, .014, .4]], 1); rub(w, .001, .008, 2400, 1100, .7, .8, { a: .05 }); }, { n: 3, lv: .0109 });                                   // 机をコツ
+snd('st_doryo', .9, w => { walk(w, 5, .15, (t, g) => foot(w, t, g, .9, .2, .7)); creak(w, .64, .05, 620, 900, .5, 2300); }, { n: 2, lv: .0182, hall: .15, room: .25 });                                              // 運動ぎみの靴。最後にキュッ
+snd('st_shinjin', .85, w => walk(w, 6, .125, (t, g) => foot(w, t, g, 1.4, 0, .4)), { n: 2, lv: .0157, hall: .12, room: .3 });
+snd('st_kacho', .95, w => walk(w, 3, .29, (t, g) => foot(w, t, g, 1.05, .46, 1)), { n: 2, lv: .0247, hall: .39, room: .14 });
+snd('st_bucho', .95, w => { walk(w, 3, .27, (t, g) => { foot(w, t, g, .62, .25, 2.4); don(w, t, g * .5, .8); }); for (let i = 0; i < 7; i++) ring(w, .05 + i * .11 * jit(.2), 2600 * jit(.1), .03, .1); }, { n: 2, lv: .0434, room: .3, hall: .15 });   // 茶わんが震える
+snd('st_shacho', 1, w => walk(w, 3, .298, (t, g) => heel(w, t, g)), { n: 2, lv: .023, hall: .7, room: .45 });                                                                                                      // よく響く革靴。似た同僚も同じ
+snd('st_kaicho', 1.6, w => { sho(w, 0, 1.5, .55); rub(w, 0, 1.4, 240, 170, .7, .7, { lo: 1, a: .3, gr: 24, gd: .5 }); for (const t of [.12, .52, .92]) hit(w, t, [[330, .06, 1], [760, .04, .7], [1500, .02, .4]], .9); }, { lv: .0244, hall: .5 });   // 笙と、杖の音
+snd('st_robo', .95, w => { const e = { bow: 1, a: .18, p: .4 }; rub(w, 0, .9, 420, 560, .7, 1.2, e); rub(w, 0, .9, 1900, 2500, .7, 1, Object.assign({ gr: 120, gd: .5 }, e)); form(w, throb(.88, u => 96 + 44 * Math.min(1, u * 5), (z, u) => Math.min(1, u * 9, (1 - u) * 6) * (1 - 2 * z), .04), 0, .05, [[420, 3, 1], [1500, 4, .8]]); }, { lv: .025 });   // 掃除ロボのブラシとモーター
+snd('air', .3, w => { rub(w, 0, .22, 900, 3300, 1.8, 1, { a: .4, p: 1 }); cloth(w, .04, .2, .5); }, { n: 2, lv: .0165 });                                                                                             // 空振り
+snd('best', .9, w => crowd(w, .02, 'おおー', 4, 1, .15), { n: 2, lv: .0205, room: .4 });                                                                                                                                  // おおー
+snd('ok', .3, w => { cloth(w, .002, .22, 1); slap(w, .1, .5, 800); }, { n: 2, lv: .0221 });
+snd('edge', .6, w => { sigh(w, .1, .45, 1, .8, .2); cloth(w, 0, .18, .7); }, { n: 2, lv: .015 });                                                                                                                      // ふぅ…
+snd('sit', .45, w => { rub(w, .02, .15, 620, 210, .7, 1.5, { lo: 1, a: .06, p: 1.8 }); rub(w, .05, .2, 2600, 1700, .8, .35, { a: .2, p: 1.4 }); hit(w, .02, [[165, .07, 1], [330, .04, .5]], .8); creak(w, .1, .16, 52, 84, .9, 560); }, { n: 3, lv: .0103 });   // 椅子にストン、ギシッ
+snd('run', .55, w => { for (let i = 0; i < 5; i++) foot(w, .002 + i * .09 * jit(.05), .8 + .2 * nn(), .72, 0, 1); }, { n: 2, lv: .0168, room: .3 });
+snd('pat', .4, w => { for (const t of [.002, .16]) { slap(w, t, .7, 700); rub(w, t, .05, 300, 180, .8, 1.2, { lo: 1, a: .06 }); } }, { n: 2, lv: .0238 });                                                              // 肩をポンポン
+snd('poku', .4, w => { ring(w, .002, 392, .12, 1, .12); ring(w, .002, 905, .05, .5); ring(w, .002, 1480, .025, .3); rub(w, .002, .01, 1500, 700, .8, .8, { a: .05 }); }, { n: 2, lv: .0263, hall: .3 });                       // 木魚
+snd('rude', 1.7, w => { rub(w, 0, .05, 2200, 700, .6, 2, { a: .02, p: 2 }); hit(w, 0, [[185, .12, 1], [410, .08, .9], [870, .05, .7], [1620, .03, .5]], 1.1); creak(w, .02, .2, 90, 190, 1.6, 980); shut(w, .2, 1); crowd(w, .42, 'ざわ、ざわ', 5, .55, .13); }, { n: 2, lv: .0391, room: .4 });   // ガタッ、バン。ざわ…ざわ…
+snd('forgive', 1.9, w => { sigh(w, .002, .5, .8, .9, .3); applause(w, .3, 1.88, .9); }, { lv: .0219, hall: .39, room: .38 });                                                                                          // ほっとする息と、拍手
+snd('a1', .6, w => { cup(w, .01, 1); ring(w, .07, 2050, .06, .16); cup(w, .22, .35); }, { n: 2, lv: .0203, room: .25 });                                                                                              // 湯のみを置く
+snd('a2', .8, w => { latch(w, .002, .9); shut(w, .26, 1.2); latch(w, .28, .5); }, { n: 2, lv: .031, room: .24 });                                                                                                     // ドアがガチャ、バタン
+snd('a3', 1.9, w => { for (let i = 0; i < 4; i++) foot(w, .01 + i * .398, 1 - .17 * i); latch(w, 1.5, .25); shut(w, 1.62, .35); }, { lv: .0133, hall: .5, room: .14 });                                                  // 廊下。遠ざかる足音
+snd('a4', 1.7, w => { for (const [m, d, a] of [[1, 1.3, 1], [2.01, .8, .35], [3, .45, .3], [4.18, .25, .2], [6.7, .1, .12]]) { ring(w, .01, 659 * m, d, a * .8); ring(w, .01, 661.6 * m, d, a * .5); } rub(w, .5, 1.1, 320, 210, .8, 1.5, { bow: 1, a: .3, lo: 1 }); rub(w, .5, 1, 1500, 1200, .8, .3, { bow: 1, a: .3, gr: 60 }); shut(w, 1.5, .3); }, { lv: .0194, hall: .4 });     // エレベーター
+snd('a5', 2.2, w => { rub(w, 0, 2, 420, 260, .5, 1.4, { bow: 1, a: .4, lo: 1, gr: 30, gd: .4 }); rub(w, 0, 2, 1500, 800, .7, .5, { bow: 1, a: .42 }); for (const t of [.35, .55]) form(w, throb(t < .5 ? .1 : .3, 392, (z, u) => (z < .3 ? 1 : -.42) * Math.min(1, u * 12, (1 - u) * 8), .002), t, .3, [[790, 4, 1], [1650, 5, .9], [2700, 5, .5]]); for (const t of [1.1, 1.62]) { chirp(w, t, 420, 450, .1, .3); chirp(w, t + .13, 430, 520, .28, .4, .6); } }, { lv: .0194, hall: .2 });   // 車道・クラクション・鳩
+snd('a6', 1.9, w => { for (let i = 0; i < 9; i++) { const f = 2300 * jit(.22), t = .005 + i * .075 * jit(.4); for (const [m, d, a] of [[1, .5, 1], [2.7, .25, .5], [4.9, .1, .3]]) ring(w, t, f * m, d, a * .5 * (.5 + .5 * nn()) * Math.pow(.87, i)); } say(w, .42, 'いらっしゃいませー', { f: 262, tr: 1.17, sp: .092, br: .12 }, .5); cup(w, 1.25, .4); cup(w, 1.45, .3); }, { lv: .0182, room: .35 });                    // 店のドアベル
+snd('a7', 2.3, w => { uguisu(w, .03, 1); rub(w, 0, 2.2, 2600, 3400, .5, .08, { bow: 1, a: .5 }); hit(w, 1.75, [[405, .16, 1], [830, .07, .6], [1290, .04, .5]], .6); rub(w, 1.75, .01, 2300, 900, .7, .7, { a: .03 }); }, { lv: .0392, hall: .15, room: .26 });   // うぐいすと、ししおどし
+for (let k = 0; k < 4; k++) snd('kaigi' + k, 1.5, w => { say(w, .02 + .1 * nn(), ['えー、', 'では、', 'つまり、', 'その、'][k] + mumble(9), { f: [118, 152, 236, 134][k], tr: [.95, 1, 1.14, .98][k], sp: .095 }, 1); say(w, .5 + .3 * nn(), mumble(5), { f: 176, tr: 1.03, sp: .09, br: .3 }, .35); }, { lv: .0122, room: .4, v: .04 });   // 会議の声
+snd('fly', 2.6, w => { rub(w, .002, 2.4, 300, 1500, .5, 1.4, { bow: 1, a: .4, p: 1.3, lo: 1 }); rub(w, .002, 2.4, 900, 3600, 6, .8, { bow: 1, a: .4, p: 1.3 }); rub(w, .002, .3, 500, 2600, 1, 1, { a: .5 }); }, { lv: .0296, hall: .25 });
+snd('wave', 3, w => { rub(w, .002, 2.9, 420, 900, .5, 1, { bow: 1, a: .42, p: 1.2, lo: 1, gr: 9, gd: .35 }); rub(w, .85, 1.9, 2600, 1500, .5, .6, { a: .3, p: 1.4, gr: 900, gd: .8 }); }, { lv: .0335, hall: .2 });
+snd('don', .9, w => don(w, .001, 1), { n: 2, lv: .0701, hall: .4 });
+snd('truth', 3, w => { gong(w, .001, 1); sho(w, .05, 2.6, .5); pon(w, .75, .8); }, { lv: .0757, hall: .5 });                                                                                                      // 銅鑼と笙
+snd('out', 1.1, w => { latch(w, .002, .8); creak(w, .06, .26, 38, 72, .8, 700); shut(w, .36, 1.5); latch(w, .78, .9); }, { lv: .0523, room: .3 });                                                                  // 扉が閉まり、鍵がかかる
+snd('stamp', .4, w => { hit(w, .002, [[150, .08, 1], [290, .06, .8], [520, .04, .5]], 1); rub(w, .002, .04, 1500, 500, .7, 1, { a: .03 }); hit(w, .13, [[760, .02, 1], [1500, .012, .6]], .35); }, { n: 2, lv: .0465 });
+snd('unlock', 1.9, w => applause(w, .002, 1.88, 1), { lv: .0252, hall: .39, room: .38 });                                                                                                                               // 拍手
+
 const S = {
-  tap() { tone(760, 0, .07, .12, 'triangle', 520); },
-  pon(at = 0, g = .55) { tone(420, at, .26, g, 'sine', 196); tone(840, at, .07, g * .3, 'sine', 420); hiss(at, .03, g * .35, 'bandpass', 1500, 1); },
-  don(at = 0, g = .7) { tone(150, at, .4, g, 'sine', 46); hiss(at, .1, g * .4, 'lowpass', 420); },
-  /* 足音で、だれが来るか少しだけわかる */
-  step(k) {
-    if (k === 'doryo' || k === 'shinjin') for (let i = 0; i < 4; i++) { hiss(i * .13, .04, .26, 'bandpass', k === 'shinjin' ? 1700 : 1200, 2); tone(k === 'shinjin' ? 420 : 300, i * .13, .04, .1, 'triangle', 200); }
-    if (k === 'kacho') for (let i = 0; i < 3; i++) { hiss(i * .2, .05, .3, 'bandpass', 900, 2); tone(240, i * .2, .06, .16, 'triangle', 150); }
-    if (k === 'bucho') for (let i = 0; i < 3; i++) S.don(i * .24, .4);
-    if (k === 'shacho' || k === 'nise') for (let i = 0; i < 3; i++) { tone(1250, i * .23, .06, .2, 'square', 700); hiss(i * .23, .03, .3, 'highpass', 2400); }
-    if (k === 'kaicho') { tone(98, 0, 1.6, .5, 'sine', 92); tone(196, 0, 1.4, .22, 'sine', 190); tone(311, 0, .9, .1, 'sine'); hiss(0, .8, .3, 'lowpass', 240); }
-    if (k === 'robo') { tone(180, 0, .7, .12, 'sawtooth', 260); tone(1568, .1, .08, .1, 'square'); tone(1175, .24, .08, .1, 'square'); }
-  },
-  douzo(q) { hiss(0, .16, .3, 'bandpass', 900, .8, 2800); S.pon(.02, .5); (q === 'best' ? [784, 1047, 1319] : q === 'ok' ? [659, 880] : [523]).forEach((f, i) => tone(f, .06 + i * .07, .3, .09, 'triangle')); },
-  sit(at = 0) { tone(210, at, .13, .3, 'sine', 90); hiss(at, .08, .22, 'lowpass', 700); },
-  run() { for (let i = 0; i < 5; i++) hiss(i * .085, .035, .18, 'bandpass', 1400, 1.5); },
-  up() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .06, .22, .09, 'triangle')); },
-  over() { [440, 392, 349].forEach((f, i) => tone(f, i * .09, .2, .1, 'triangle')); },
-  miss() { hiss(0, .2, .2, 'bandpass', 700, .8, 1500); tone(300, .06, .22, .1, 'triangle', 190); },
-  rude() { S.don(0, .9); hiss(0, .2, .35, 'bandpass', 700, .8, 240); [196, 185, 174].forEach((f, i) => tone(f, .16 + i * .13, i === 2 ? .6 : .13, .13, 'sawtooth')); },
-  forgive() { [880, 1175, 1568].forEach((f, i) => tone(f, i * .08, .4, .07)); },
-  /* 場所ごとの、着いたときの音 */
-  arrive(i) {
-    if (i === 2) { tone(130, 0, .2, .3, 'sine', 70); hiss(.02, .12, .3, 'lowpass', 900); }
-    if (i === 3) hiss(0, .5, .1, 'lowpass', 300);
-    if (i === 4) [1319, 1047].forEach((f, k) => tone(f, k * .22, .7, .14));
-    if (i === 5) { [370, 466].forEach(f => tone(f, .05, .3, .07, 'square')); hiss(0, .9, .12, 'lowpass', 500); }
-    if (i === 6) [784, 659, 784, 1047].forEach((f, k) => tone(f, k * .14, .3, .09, 'triangle'));
-    if (i === 7) { for (let k = 0; k < 2; k++) { tone(1900, k * .42, .3, .05, 'sine', 1500); } hiss(0, .8, .1, 'lowpass', 360); }
-  },
-  /* 会議の声。遠いほど、小さくこもる */
-  voice(v) { if (v < .004) return; for (let i = 0; i < 7; i++) tone(rnd(150, 230) * (v > .5 ? 1 : .8), i * .085, .07, .055 * v, v > .5 ? 'triangle' : 'sine', rnd(130, 210)); },
-  fly() { hiss(0, 1.6, .3, 'bandpass', 400, .8, 2600); tone(200, 0, 1.6, .12, 'triangle', 900); },
-  wave() { hiss(0, 1.5, .24, 'lowpass', 420, .7, 1300); hiss(1.1, 1.6, .16, 'lowpass', 1200, .7, 300); },
-  truth() { S.don(0, .8); [392, 523, 659, 784].forEach((f, i) => { tone(f, .1 + i * .02, 1.5, .09, 'triangle'); tone(f / 2, .1, 1.2, .05, 'square'); }); },
-  stamp() { S.don(0, .8); },
-  unlock() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, .1 + i * .07, .4, .09, 'triangle')); }
+  tap() { play('tap'); }, don(at = 0, g = .7) { play('don', g / .7, { at }); }, step(k) { play('st_' + (k === 'nise' ? 'shacho' : k), 1, { pan: .45 }); },
+  say(k, s, L, g = .7, at = 0) { const v = (L && L.lady ? LADYV : VOICE)[k]; if (v) talk(s, v, g, { at, pan: .2 }); }, soon(k, s, L) { talk(s, (L && L.lady ? LADYV : VOICE)[k], 0, { prep: 2 }); },
+  douzo(q) { talk(q === 'best' ? 'どうぞどうぞ！' : q === 'ok' ? 'どうぞ！' : 'どっ、どうぞ！', MEV, 1); play(q, .85, { at: .12 }); },
+  sit(at = 0) { play('sit', .8, { at }); }, run() { play('run'); }, up() { play('pat'); }, over() { play('poku'); }, miss() { play('air'); }, rude() { play('rude'); }, forgive() { play('forgive'); },
+  arrive(i) { if (i > 0 && i < 8) play('a' + i); }, voice(v) { if (v < .004) return; play('kaigi' + Math.floor(Math.random() * 4), .25 + .75 * v, { cut: 500 + 6500 * v, room: .3 + .5 * (1 - v), pan: -.3 }); },
+  fly() { play('fly'); }, wave() { play('wave'); }, truth() { play('truth'); }, out() { play('out'); }, stamp() { play('stamp'); }, unlock() { play('unlock', 1, { at: .25 }); }
 };
 
 /* ============================================================
@@ -766,6 +936,7 @@ const RUDE_MAX = 3;                               // 三度目の無礼で退場
 const playing = { gap: 1, sign: 1, in: 1, yield: 1, up: 1, pass: 1, rude: 1 };
 const live = () => !G.demo && (!!playing[G.mode] || G.mode === 'globe' || G.mode === 'truth' || G.mode === 'out');
 const still = () => G.mode === 'result' && G.t > .8;
+Au.calm = () => G.demo || (G.mode !== 'in' && G.mode !== 'sign');   // 人が来ている間は、音の作りおきを休む
 const hard = () => inv(0, 22, G.n);               // 人が来るほど、間も持ち時間も短くなる
 
 function setMode(m) { G.mode = m; G.t = 0; const k = G.demo ? 'title' : m === 'result' ? m : 'play'; if (stage.dataset.mode !== k) stage.dataset.mode = k; stage.dataset.st = m; }
@@ -781,9 +952,9 @@ function nextWho() {
   return G.bag.shift();
 }
 function call() {                                 // だれかが来る
-  const k = G.who = nextWho(), w = WHO[k]; G.L = pick(w.looks.length > 1 ? w.looks.filter(L => L !== G.L) : w.looks); G.isNew = !save.roles['met_' + k]; G.lim = w.lim * lerp(1, .56, hard()) * (G.isNew ? 1.4 : 1); G.sign = lerp(.9, .5, hard()); G.hello = pick(w.enter); G.quiet = !G.isNew && G.n > 8 && !G.demo && Math.random() < .3; setMode('sign'); if (!G.demo && !G.quiet) S.step(k);
+  const k = G.who = nextWho(), w = WHO[k]; G.L = pick(w.looks.length > 1 ? w.looks.filter(L => L !== G.L) : w.looks); G.isNew = !save.roles['met_' + k]; G.lim = w.lim * lerp(1, .56, hard()) * (G.isNew ? 1.4 : 1); G.sign = lerp(.9, .5, hard()); G.hello = pick(w.enter); G.quiet = !G.isNew && G.n > 8 && !G.demo && Math.random() < .3; setMode('sign'); if (!G.demo && !G.quiet) S.step(k); if (!G.demo) S.soon(k, G.hello, G.L);   // 声は、姿が見える前に用意しておく
 }
-function enter() { setMode('in'); const w = WHO[G.who]; if (G.demo) return; if (G.isNew) { save.roles['met_' + G.who] = 1; persist(); UI.tip(TIPS[G.who], w.rule === 'hold'); } }
+function enter() { setMode('in'); const w = WHO[G.who]; if (G.demo) return; S.say(G.who, G.hello, G.L, .6); if (G.isNew) { save.roles['met_' + G.who] = 1; persist(); UI.tip(TIPS[G.who], w.rule === 'hold'); } }
 const FIRST = { 2: 'ドアが、近い', 3: '会議室から、出てしまった', 5: 'とうとう、社外へ', 7: 'となり町まで、来てしまった' };
 const TIPS = { doryo: '同格の人。押さずに待つ', shinjin: '後輩。押さずに待つ', kacho: '目上の人。タップで譲る', bucho: '目上の人。素早く譲る', shacho: '社長！ 最速で譲る', kaicho: '会長！！ 見えたら譲る', nise: '似ているだけ。名札は同僚', robo: '人ではない。押さずに待つ' };
 
@@ -803,14 +974,14 @@ function keyTap() {
 function good() { if (++G.streak >= 10) { G.streak = 0; if (G.rude > 0) { G.rude--; UI.hud(); UI.cap('気配りで、無礼がひとつ帳消しに', 1.6); S.forgive(); } } }
 function give() {                                 // どうぞどうぞ
   const w = WHO[G.who], q = G.t / G.lim, over = w.rule === 'hold', j = over ? (G.isNew ? 'warn' : 'over') : q < .45 ? 'best' : q < .8 ? 'ok' : 'edge'; G.j = j; G.over = over; G.dur = lerp(1.25, .95, hard()); G.from = G.place; G.stand = []; G.said = pick(over ? w.got : w.ok); G.ran = false;
-  if (!G.demo) { G.yields++; save.roles[G.who] = (save.roles[G.who] || 0) + 1; persist(); if (j === 'over') { G.rude++; G.shake = .7; UI.hud(); S.rude(); buzz([60, 40, 120]); } else { over ? S.over() : S.douzo(j); S.sit(G.dur * .36); buzz(18); } UI.say(j); if (over) G.streak = 0; else good(); }
+  if (!G.demo) { G.yields++; save.roles[G.who] = (save.roles[G.who] || 0) + 1; persist(); if (j === 'over') { G.rude++; G.shake = .7; UI.hud(); S.rude(); buzz([60, 40, 120]); } else { over ? S.over() : S.douzo(j); S.sit(G.dur * .36); if (over || hard() < .5) S.say(G.who, G.said, G.L, .6, over ? .3 : .52); buzz(18); } UI.say(j); if (over) G.streak = 0; else good(); }
   setMode('yield');
 }
 function settle() {                               // 押さずに待ちきった。または、間に合わなかった
   const w = WHO[G.who]; UI.clearTip();
   if (w.rule === 'yield') { G.rude++; G.streak = 0; G.said = pick(w.ng); G.shake = 1; UI.hud(); UI.say('rude'); S.rude(); buzz([60, 40, 120]); return setMode('rude'); }
-  G.said = pick(w.ok); if (!G.demo) good(); if (G.who === 'robo' || G.place === 0) { UI.say(G.who === 'robo' ? 'pass' : 'stay'); G.dur = .95; S.up(); return setMode('pass'); }
-  G.dur = 1.05; G.from = G.place; G.ran = false; UI.say('up'); S.up(); setMode('up');
+  G.said = pick(w.ok); if (!G.demo) good(); if (G.who === 'robo' || G.place === 0) { UI.say(G.who === 'robo' ? 'pass' : 'stay'); G.dur = .95; if (G.who !== 'robo') S.up(); S.say(G.who, G.said, G.L, .7); return setMode('pass'); }
+  G.dur = 1.05; G.from = G.place; G.ran = false; UI.say('up'); S.up(); S.say(G.who, G.said, G.L, .7); setMode('up');
 }
 function moveTo(p) {
   G.place = G.cam = p; G.stand = []; G.occ = null; G.came = 0; if (G.demo) return; if (p > G.far) { G.far = p; if (FIRST[p] && !save.places[p]) UI.cap(FIRST[p], 1.6); } save.places[p] = 1; persist(); UI.hud(); S.arrive(p); S.sit();
@@ -837,7 +1008,7 @@ function step(dt) {
     case 'truth': { const T = [[1.5, '入口からいちばん遠い席を、'], [3, '上座という。'], [4.5, 'ここは、世界一の上座だった。']]; if (G.told < 3 && G.t > T[G.told][0]) { if (G.told === 2) { S.truth(); G.shake = .8; puff('star', CX, LY.gy - 150, 10, { v0: 60, v1: 220, life: 1 }); } else S.don(0, .4); UI.cap(T[G.told][1], G.told === 2 ? 9 : 1.45, G.told === 2 ? 'big' : ''); G.told++; } if (G.t > 8.6) finish(); break; }
   }
 }
-function sent() { G.who = ''; S.don(0, .8); setMode('out'); UI.cap('本日は、お引き取りください', 2.4); }
+function sent() { G.who = ''; S.out(); setMode('out'); UI.cap('本日は、お引き取りください', 2.4); }
 function toGap() { G.who = ''; G.gap = lerp(.62, .2, hard()); setMode('gap'); }
 function stepYield() {
   const u = G.t / G.dur; G.cam = G.from + easeIO(inv(.46, .95, u)); if (!G.ran && u > .42) { G.ran = true; if (!G.demo && G.rude < RUDE_MAX) S.run(); } if (u < .4) return; if (!G.occ) G.occ = { place: G.from, L: G.L, who: G.who };
@@ -886,7 +1057,7 @@ const UI = {
         <div class="pic"><canvas id="shot" width="780" height="512"></canvas><p><small>最終地点</small>${p.name}</p></div>
         <h2 class="${T.name.length > 7 ? 'l' : ''}"><small>称号</small>${T.name}</h2>
         <dl><div><dt>会議に参加</dt><dd class="${r.bestStay ? 'r' : ''}">${stay}<small>秒</small></dd><dd class="n">${r.bestStay ? '最長記録' : `最長 ${save.stay.toFixed(1)}秒`}</dd></div><div><dt>譲った回数</dt><dd>${r.yields}<small>回</small></dd><dd class="n">無礼 ${r.rude}回</dd></div><div><dt>最も遠い席</dt><dd class="s ${r.bestFar ? 'r' : ''}">${PLACES[r.far].short || PLACES[r.far].name}</dd><dd class="n">${r.bestFar ? '最遠記録' : `記録 ${PLACES[save.far].short || PLACES[save.far].name}`}</dd></div></dl></section>
-      <div class="acts"><button class="main" id="again">もう一度、着席する</button><div class="row"><button id="copy">結果をコピー</button><button id="toBook">席次表</button><button id="home">タイトル</button></div></div><textarea id="fallback" readonly hidden></textarea>`;
+      <div class="acts"><button class="main" id="again">もう一度、着席する</button><div class="row"><button id="copy">結果をコピー</button><a id="others" href="../#games">ほかのゲーム</a></div><div class="row"><button id="toBook">席次表</button><button id="home">タイトル</button></div></div><textarea id="fallback" readonly hidden></textarea>`;
     thumbPlace($('#shot'), r.place, true); $('#paper').scrollTop = 0; S.stamp(); if (r.newTitle) S.unlock();
     $('#again').onclick = () => { if (G.t < .35) return; Au.init(); notify('retry', { game: 'kamiza' }); startRun(); };
     $('#copy').onclick = e => { S.tap(); copyText(UI.text, e.currentTarget, $('#fallback')); };
@@ -960,7 +1131,7 @@ function loop(ts) {
   requestAnimationFrame(loop); if (document.hidden) return; const raw = clock.ts ? (ts - clock.ts) / 1000 : 0; clock.ts = ts;
   const dt = clamp(raw, 0, .1); if (!away) { clock.t += dt; step(dt); } if (!still() || dirty) { draw(ctx); dirty = false; } autoTune(raw);
 }
-start(); resize(); requestAnimationFrame(loop);
+start(); resize(); Au.stock(); requestAnimationFrame(loop);
 })();
 </script>
 </body>
