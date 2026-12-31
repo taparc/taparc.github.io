@@ -3,7 +3,7 @@
    番号が入るまでは何もしない。taparcgames.com 以外（手元での確認など）でも数えない。 */
 (function () {
   'use strict';
-  var ID = 'G-XXXXXXXXXX';
+  var ID = 'G-2YMQPFZK2V';
 
   if (!/^G-[A-Z0-9]{8,12}$/.test(ID) || ID === 'G-XXXXXXXXXX') return;
   if (!/^(www\.)?taparcgames\.com$/.test(location.hostname)) return;
